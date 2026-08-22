@@ -1,0 +1,6 @@
+.cache
+alpine-uboot-*
+log
+output
+*.bin
+screenlog.*
