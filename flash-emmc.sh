@@ -22,7 +22,7 @@ fi
 [ "$#" -le 2 ] || { usage >&2; exit 2; }
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-image=${1:-$root/output/alpine-rock-pi-4b-plus-3.24.1-aarch64-debug.img.gz}
+image=${1:-$root/output/alpine-rock-pi-4b-plus-3.24.1-aarch64.img.gz}
 loader=${2:-$root/rk3399_loader_v1.27.126.bin}
 
 command -v rkdeveloptool >/dev/null 2>&1 || die "rkdeveloptool is not on PATH"

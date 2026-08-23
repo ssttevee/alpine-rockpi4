@@ -1,0 +1,170 @@
+# Debugging and Design Notes
+
+Technical rationale for everything the build changes, plus the diagnostic
+history that produced those decisions. For what the image *is*, read
+README.md instead.
+
+## Why the kernel is rebuilt
+
+The stock Alpine kernel ships its RK3399 display, HDMI, RK808 PMIC and
+serial-Bluetooth drivers as modules. On this board every one of those
+drivers defers its probe forever when loaded from the modloop: the
+supplier devices they depend on (RK808 MFD cells, HDMI PHY, I/O domain)
+are themselves modular and never become probeable in the right order.
+Symptoms were `probe of ff940000.hdmi returned -517` loops and a dead
+console after both VOP binds.
+
+Building the whole chain in makes each driver probe during the initramfs
+window, where supplier ordering is deterministic. The enabled symbols and
+their reasons:
+
+| Symbol | Reason |
+|---|---|
+| DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION | KMS core |
+| DRM_DISPLAY_DP_AUX_BUS DRM_DISPLAY_HELPER DRM_GEM_DMA_HELPER DRM_SYSFB_HELPER | display helper chain |
+| DRM_ROCKCHIP DRM_DW_HDMI CEC_CORE | VOP + HDMI output |
+| DRM_SIMPLEDRM | firmware framebuffer fallback |
+| MFD_RK8XX MFD_RK8XX_I2C REGULATOR_RK808 COMMON_CLK_RK808 | PMIC (regulators, LPO clock for BT) |
+| I2C I2C_RK3X REGMAP_I2C | PMIC bus |
+| ROCKCHIP_IODOMAIN PHY_ROCKCHIP_INNO_HDMI | signal levels + HDMI PHY |
+| DEVFREQ_GOV_SIMPLE_ONDEMAND | Mali GPU panfrost probes with -22 if this governor loses the coldplug race as a module |
+| RFKILL SERIAL_DEV_BUS SERIAL_DEV_CTRL_TTYPORT POWER_SEQUENCING | tri-state cap lifters, see below |
+| BT BT_HCIUART BT_HCIUART_BCM | serial Bluetooth stack; HCIUART_BCM is a bool and requires its parents built-in |
+| (disabled) MODULE_SIG MODULE_SIG_ALL MODULE_COMPRESS(_ALL) | rebuilt modloop is unsigned; compressed modules once produced empty depmod indexes inside the container |
+
+### Tri-state cap lifting
+
+Several Kconfig dependencies have the form `depends on X || !X`. In
+tri-state logic, a modular `X` evaluates both operands to `m`, capping the
+dependent driver to module-only — silently reverting any `y` request
+during `olddefconfig`. That is why RFKILL, SERIAL_DEV_BUS and
+POWER_SEQUENCING must be built-in before `BT_HCIUART_BCM=y` sticks. A
+build that only enables the leaf symbol produces a config where the whole
+chain quietly reverts to `m` or disappears.
+
+### modloop_verify=no
+
+The rebuilt modloop carries no Alpine release signature, so OpenRC's
+modloop service refuses it by default and the system boots without
+/lib/modules at all. The boot args therefore always include
+`modloop_verify=no`.
+
+## Firmware delivery
+
+Firmware is baked into **both** the initramfs (`usr/lib/firmware`) and the
+modloop (`modules/firmware`, symlinked to /lib/firmware by OpenRC). The
+initramfs copy is required because built-in brcmfmac and hci_bcm probe at
+about 4 s, before any modloop exists; the modloop copy serves later
+requests.
+
+Naming rules discovered on this hardware:
+
+- Wi-Fi enumerates as SDIO `02D0:A9A6` = Broadcom BCM43430 on an Ampak
+  AP6212 module (despite marketing claiming AP6256). brcmfmac derives its
+  firmware name from matched chip IDs and the machine compatible:
+  `brcmfmac43430-sdio.radxa,rockpi4b-plus.bin/.txt` with plain-name
+  fallbacks shipped alongside.
+- linux-firmware keeps the real binary under `cypress/` and only symlinks
+  into `brcm/`; the NVRAM canonical name is
+  `brcmfmac43430-sdio.AP6212.txt`.
+- Bluetooth HCD patchram files are not part of linux-firmware at all.
+
+### Bluetooth patch findings
+
+The controller self-identifies as `BCM43430A1 (001.002.009)`. Using the
+Raspberry Pi's `BCM43430A1.hcd` (Murata-tuned) results in a deterministic
+hang immediately after the ~30 KB patch download:
+
+    hci0: BCM43430A1 'brcm/BCM43430A1.hcd' Patch
+    hci0: command 0xfc18 tx timeout          # baudrate update never ACKed
+    hci0: BCM: failed to write update baudrate (-110)
+    hci0: BCM: Reset failed (-110)
+
+This reproduces identically on an idle system via serdev unbind/rebind,
+so it is not load-related corruption; the patch content itself disagrees
+with Ampak silicon. The fix is Radxa's Ampak-authored `BCM4343A1.hcd`
+installed under the board-specific name
+`BCM43430A1.radxa,rockpi4b-plus.hcd`, which hci_bcm tries first. With it
+the attach completes:
+
+    hci0: BCM43438A1 26MHz AP6212A1_CL1 BT5.2 OTP-BD[Version: 1022.1049]
+    hci0: BCM43430A1 (001.002.009) build 1049     # was build 0000 unpatched
+
+`regulatory.db`/`.p7s` come from the canonical wireless-regdb repository;
+the file is not served by linux-firmware.git's cgit plain endpoint.
+
+## Boot chain
+
+BootROM, then TF-A, then U-Boot at sector 64, then GRUB (the loader that
+actually runs), then the kernel. Notes:
+
+- U-Boot is built from `rock-pi-4-rk3399_defconfig`; its control DTB is
+  not the board DTB, so grub.cfg carries an explicit `devicetree` line
+  pointing at `rk3399-rock-pi-4b-plus.dtb`. Without it, board-specific
+  nodes (Wi-Fi power sequence, Bluetooth UART child) are missing.
+- The generated configs intentionally mimic the archive's own shape
+  (`menuentry "Linux lts"`, timeout 1); deviations are limited to the
+  devicetree line, serial console args and `modloop_verify=no`.
+- GRUB emits a harmless `search ... no such device: alpine-uboot 3.24.1`
+  because the regenerated FAT uses label ALPINE. Boot proceeds regardless.
+- extlinux.conf is written as a U-Boot fallback but GRUB wins the scan.
+
+## Serial console
+
+`console=ttyS2,115200n8` plus `console=tty1` (the last console= wins for
+/dev/console). 115200 was chosen over the SoC-default 1500000 because it
+is survivable under log floods and works with generic USB serial adapters.
+earlycon is deliberately not set in the minimal image; add
+`earlycon=uart8250,mmio32,0xff1a0000,115200` to the APPEND line to see
+pre-console output.
+
+The BT UART (uart0, ff180000) has no DMA channels in the device tree, so
+it always runs PIO; `failed to request DMA` at boot is expected and
+harmless at HCI speeds.
+
+## Known-benign messages
+
+- `vop_reg_set ... not supported` and AFBC format warnings — upstream VOP2 cosmetics
+- `loop: module verification failed ... tainting kernel` — expected, signing disabled
+- `WARNING: clock skew detected!` — no RTC battery; resolves once NTP runs
+- `FAT-fs ... utf8 is not a recommended IO charset` — cosmetic
+- `rockchip-pcie ... gen1 timeout (-110)` — empty M.2 slot
+- `hdmi-sound / ff88/ff8a.i2s deferred probe pending` — audio graph gap, video unaffected
+- USB descriptor errors on hub port `*.3.1` (Keychron keyboard) — transient across boots
+
+## Diagnostic cookbook
+
+    # Rebind Wi-Fi controller (watch dmesg for "new ... SDIO card")
+    echo fe310000.mmc > /sys/bus/platform/drivers/dwmmc_rockchip/unbind
+    sleep 1
+    echo fe310000.mmc > /sys/bus/platform/drivers/dwmmc_rockchip/bind
+
+    # Rebind Bluetooth serdev device
+    echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/unbind
+    echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/bind
+
+    # A/B test Bluetooth patches without reflashing (modloop is read-only):
+    cp -a /lib/modules/firmware /lib/fw-rw
+    rm /lib/fw-rw/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd   # drop Ampak
+    rm /lib/firmware && ln -s /lib/fw-rw /lib/firmware      # then rebind
+
+    # LPO clock sanity (BT needs rk808-clkout2 enabled by serial0-0)
+    mount -t debugfs none /sys/kernel/debug
+    grep -iE 'clkout|lpo' /sys/kernel/debug/clk/clk_summary
+
+## Component pins
+
+| Component | Pin |
+|---|---|
+| Alpine archive | alpine-uboot 3.24.1 aarch64 |
+| Kernel recipe | aports 954487c7d11ef901fdf7350f9fa8638e7a45df4e (linux-lts 6.18.35-r0) |
+| TF-A | v2.13.0 |
+| U-Boot | v2026.07 |
+
+## Historical note
+
+Earlier builds produced suffixed variants (-debug, -builtin-drm, -quiet,
+-nodrm, -nosimpledrm) selected by environment flags. All of that is gone:
+the single image is the validated configuration, and the verbosity knobs
+it used to expose can be recreated by editing the APPEND lines in
+extlinux.conf or grub.cfg directly.
