@@ -167,7 +167,11 @@ build_custom_kernel() {
         DRM_DISPLAY_DP_AUX_BUS DRM_DISPLAY_HELPER DRM_GEM_DMA_HELPER \
         DRM_SYSFB_HELPER DRM_SIMPLEDRM DRM_ROCKCHIP DRM_DW_HDMI \
         CEC_CORE MFD_RK8XX MFD_RK8XX_I2C REGULATOR_RK808 COMMON_CLK_RK808 \
-        I2C I2C_RK3X REGMAP_I2C ROCKCHIP_IODOMAIN PHY_ROCKCHIP_INNO_HDMI
+        I2C I2C_RK3X REGMAP_I2C ROCKCHIP_IODOMAIN PHY_ROCKCHIP_INNO_HDMI \
+        DEVFREQ_GOV_SIMPLE_ONDEMAND \
+        RFKILL SERIAL_DEV_BUS SERIAL_DEV_CTRL_TTYPORT POWER_SEQUENCING \
+        PL330_DMA \
+        BT BT_HCIUART BT_HCIUART_BCM
     do
         $config --enable "$option"
     done
@@ -208,6 +212,12 @@ build_custom_kernel() {
     cp "$kernel_install/lib/modules/$kernel_release"/modules.* \
         "$old_initramfs/usr/lib/modules/$kernel_release/"
     depmod -b "$old_initramfs" "$kernel_release"
+    if [ "$WIFI_FIRMWARE" -eq 1 ]; then
+        # Built-in brcmfmac/hci_bcm probe during the initramfs window,
+        # before modloop exists: hci0 setup at ~4s needs the HCD there.
+        fetch_wifi_firmware
+        install_wifi_firmware "$old_initramfs/usr/lib/firmware"
+    fi
     (cd "$old_initramfs" && find . -print0 | cpio --null -o -H newc --quiet | gzip -9n) \
         > "$media/boot/initramfs-lts"
 
@@ -226,33 +236,54 @@ build_custom_kernel() {
 fetch_wifi_firmware() {
     # The ROCK Pi 4B Plus module enumerates as Broadcom BCM43430 (Ampak
     # AP6212). Upstream linux-firmware keeps its binary and CLM blob under
-    # cypress/ and the NVRAM under the generic AP6212 name.
+    # cypress/ and the NVRAM under the generic AP6212 name. Bluetooth HCD
+    # patchram files live outside linux-firmware entirely; ship both
+    # candidates because hci_bcm requests the name the controller reports
+    # at init (BCM43430A1 for AP6212-class, BCM4345C5 per the DT
+    # compatible for AP6256-class).
     fwcache=/cache/linux-firmware-brcm
-    fwbase=https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain
     mkdir -p "$fwcache/cypress" "$fwcache/brcm"
     while read -r dest url; do
         [ -f "$fwcache/$dest" ] && continue
         wget -q -O "$fwcache/$dest.tmp" "$url"
         mv "$fwcache/$dest.tmp" "$fwcache/$dest"
     done <<EOF2
-cypress/cyfmac43430-sdio.bin $fwbase/cypress/cyfmac43430-sdio.bin
-cypress/cyfmac43430-sdio.clm_blob $fwbase/cypress/cyfmac43430-sdio.clm_blob
-brcm/brcmfmac43430-sdio.AP6212.txt $fwbase/brcm/brcmfmac43430-sdio.AP6212.txt
+cypress/cyfmac43430-sdio.bin https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/cypress/cyfmac43430-sdio.bin
+cypress/cyfmac43430-sdio.clm_blob https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/cypress/cyfmac43430-sdio.clm_blob
+brcm/brcmfmac43430-sdio.AP6212.txt https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/brcm/brcmfmac43430-sdio.AP6212.txt
+brcm/BCM43430A1.hcd https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/master/broadcom/BCM43430A1.hcd
+brcm/BCM4343A1.hcd https://raw.githubusercontent.com/radxa/rkwifibt/develop/firmware/broadcom/AP6212A1/bt/BCM4343A1.hcd
+brcm/BCM4345C5.hcd https://raw.githubusercontent.com/radxa/rkwifibt/develop/firmware/broadcom/AP6256/bt/BCM4345C5.hcd
+regulatory.db https://git.kernel.org/pub/scm/linux/kernel/git/sforshee/wireless-regdb.git/plain/regulatory.db
+regulatory.db.p7s https://git.kernel.org/pub/scm/linux/kernel/git/sforshee/wireless-regdb.git/plain/regulatory.db.p7s
 EOF2
 }
 
 install_wifi_firmware() {
     # dest-dir receives the files under the names brcmfmac requests: the
     # board-specific suffix comes from the machine compatible
-    # (radxa,rockpi4b-plus); keep the plain fallback alongside.
+    # (radxa,rockpi4b-plus); keep the plain fallback alongside. HCD names
+    # follow what hci_bcm requests from the controller-reported version.
     mkdir -p "$1/brcm"
     cp "$fwcache/cypress/cyfmac43430-sdio.bin" "$1/brcm/brcmfmac43430-sdio.bin"
+    cp "$fwcache/cypress/cyfmac43430-sdio.bin" \
+        "$1/brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin"
     cp "$fwcache/cypress/cyfmac43430-sdio.clm_blob" \
         "$1/brcm/brcmfmac43430-sdio.clm_blob"
     cp "$fwcache/brcm/brcmfmac43430-sdio.AP6212.txt" \
         "$1/brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt"
     cp "$fwcache/brcm/brcmfmac43430-sdio.AP6212.txt" \
         "$1/brcm/brcmfmac43430-sdio.txt"
+    cp "$fwcache/brcm/BCM43430A1.hcd" "$1/brcm/BCM43430A1.hcd"
+    cp "$fwcache/brcm/BCM4345C5.hcd" "$1/brcm/BCM4345C5.hcd"
+    # Ampak-authored patchram for AP6212-class modules; installed under the
+    # board-specific name hci_bcm tries before the generic one. Removing
+    # this single file at runtime and rebinding serial0-0 falls back to
+    # the Raspberry Pi variant above for A/B testing.
+    cp "$fwcache/brcm/BCM4343A1.hcd" \
+        "$1/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd"
+    cp "$fwcache/regulatory.db" "$1/regulatory.db"
+    cp "$fwcache/regulatory.db.p7s" "$1/regulatory.db.p7s"
 }
 
 # Stock-kernel builds cannot bake firmware into their untouched signed

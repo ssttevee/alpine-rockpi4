@@ -97,7 +97,11 @@ display/PMIC dependency chain to built-in (`CONFIG_DRM`, `CONFIG_DRM_ROCKCHIP`,
 `CONFIG_DRM_DW_HDMI`, `CONFIG_MFD_RK8XX`, `CONFIG_MFD_RK8XX_I2C`,
 `CONFIG_REGULATOR_RK808`, `CONFIG_COMMON_CLK_RK808`, `CONFIG_I2C`,
 `CONFIG_I2C_RK3X`, `CONFIG_ROCKCHIP_IODOMAIN`,
-`CONFIG_PHY_ROCKCHIP_INNO_HDMI`), rebuilds every module for the changed
+`CONFIG_PHY_ROCKCHIP_INNO_HDMI`), plus `CONFIG_DEVFREQ_GOV_SIMPLE_ONDEMAND`
+so the Mali GPU probe succeeds instead of losing the devfreq-governor
+coldplug race, and the built-in Bluetooth UART stack (`CONFIG_BT`,
+`CONFIG_BT_HCIUART`, `CONFIG_BT_HCIUART_BCM`) that claims the board's
+serdev bluetooth node. It then rebuilds every module for the changed
 configuration, and replaces the kernel, board DTB, initramfs, and modloop as
 one ABI-matched set. Module signing and module compression are disabled;
 compressed `.ko` files combined with the container's `depmod` once produced
@@ -307,9 +311,15 @@ initramfs applies into the tmpfs root on every boot:
 - `brcmfmac43430-sdio.clm_blob`
 - NVRAM from `brcmfmac43430-sdio.AP6212.txt`, installed under both the
   board-specific `.radxa,rockpi4b-plus.txt` name and the plain fallback.
+- `BCM4343A1.hcd` (Ampak-authored, installed under the board-specific
+  name `hci_bcm` tries first), `BCM43430A1.hcd` (Raspberry Pi
+  bluez-firmware, generic fallback) and `BCM4345C5.hcd` (AP6256-class).
+  The Raspberry Pi patch hangs AP6212-class silicon right after the
+  download; the Ampak one attaches cleanly (`hci0 … build 1049`). The
+  matching driver is built into these kernels; no Bluetooth userspace
+  ships by design — `apk add bluez` once a network is up.
 
-Bluetooth is not covered; its `BCM43430A1.hcd` lives outside
-linux-firmware. If the SDIO device never appears
+If the SDIO device never appears
 (`ls /sys/bus/sdio/devices/` stays empty), rebind the controller once the
 system is up and watch `dmesg` for `new ... SDIO card`:
 
