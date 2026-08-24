@@ -8,10 +8,11 @@ README.md instead.
 
 The build uses the same tooling as the official releases:
 
-1. aports is cloned at a pinned commit and two patches are applied:
-   the linux-lts config change below (plus a pkgrel bump so the local
-   package wins over the mirror), and a new `mkimg.rockpi4bplus.sh`
-   profile derived from the Generic U-Boot profile.
+1. aports is cloned at a pinned commit and three patches are applied:
+   the linux-lts config change below (plus a pkgrel/provider_priority
+   bump so the local package wins over the mirror), a new
+   `mkimg.rockpi4bplus.sh` profile derived from the Generic U-Boot
+   profile, and an apk-tools 3 compatibility fix for abuild signing.
 2. `abuild` builds `linux-lts` and the `rockpi4b-plus-firmware` package
    into a local repository that is passed to mkimage first.
 3. `scripts/mkimage.sh --profile rockpi4bplus` drives everything else:
@@ -21,9 +22,12 @@ The build uses the same tooling as the official releases:
 4. Two hooks carry the board specifics through that pipeline untouched:
    `modloop_addons` stages the firmware package into the rootfs (its
    files reach the modloop via update-kernel's `*.hcd` sweep and the
-   `--modloopfw` list for the Wi-Fi alias names), and the package ships
-   `/etc/mkinitfs/features.d/rockpi4b-plus.files`, which mkinitfs picks
-   up because feature directories resolve inside the `-b` basedir.
+   `--modloopfw` list for the Wi-Fi alias names), and the HCDs reach
+   the initramfs through mkinitfs.conf's `custom_files`, which build.sh
+   writes into the build container. The package also ships an mkinitfs
+   feature file, but mkinitfs 3.x routes `*.files` entries through
+   `lddtree -l`, which silently drops non-ELF payloads such as firmware
+   blobs — so the config route is what actually works.
 5. The final tarball is packed into the flashable image: upstream
    TF-A/U-Boot at sector 64, FAT32 media at sector 32768, label ALPINE.
 
@@ -159,6 +163,14 @@ harmless at HCI speeds.
 - `rockchip-pcie ... gen1 timeout (-110)` — empty M.2 slot
 - `hdmi-sound / ff88/ff8a.i2s deferred probe pending` — audio graph gap, video unaffected
 - USB descriptor errors on hub port `*.3.1` (Keychron keyboard) — transient across boots
+- `depmod: ERROR: fstatat(3, vmlinuz): No such file or directory` — build-time
+  only. The kernel package ships `/lib/modules/<ver>/vmlinuz` as an absolute
+  symlink to `/boot/vmlinuz-lts`; update-kernel runs depmod with `-b <temp
+  rootfs>` but depmod resolves absolute symlinks against the *host* root,
+  where that boot file does not exist. Verified in a minimal repro: depmod
+  still exits 0 and writes complete `modules.dep`/`modules.alias` maps; the
+  dangling entry is simply skipped. The build asserts the dependency map is
+  present in the generated initramfs.
 
 ## Diagnostic cookbook
 

@@ -234,6 +234,8 @@ case $magic in
 esac
 $dec "$media/boot/initramfs-lts" | cpio -it 2>/dev/null | grep -q 'BCM43430A1.radxa,rockpi4b-plus.hcd' \
     || die "board Bluetooth HCD missing from initramfs"
+$dec "$media/boot/initramfs-lts" | cpio -it 2>/dev/null | grep -q 'modules.dep' \
+    || die "module dependency map missing from initramfs"
 unsquashfs -l "$media/boot/modloop-lts" 2>/dev/null | grep -q 'brcmfmac43430-sdio.radxa,rockpi4b-plus.txt' \
     || die "board Wi-Fi firmware missing from modloop"
 unsquashfs -l "$media/boot/modloop-lts" 2>/dev/null | grep -q 'regulatory.db' \
