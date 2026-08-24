@@ -1,0 +1,14 @@
+--- update-kernel
++++ update-kernel
+@@ -236,7 +236,10 @@
+ 	if [ -z "$PACKAGES" ]; then
+ 		PACKAGES="$(extra_pkgs "xtables-addons-$FLAVOR")"
+ 	fi
+-	PACKAGES="$PACKAGES linux-$FLAVOR linux-firmware"
++	case " $PACKAGES " in
++		*" linux-$FLAVOR"*) PACKAGES="$PACKAGES linux-firmware" ;;
++		*) PACKAGES="$PACKAGES linux-$FLAVOR linux-firmware" ;;
++	esac
+ fi
+ _apk add --no-scripts alpine-base $PACKAGES
+ 

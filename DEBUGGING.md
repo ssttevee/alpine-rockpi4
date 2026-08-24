@@ -163,19 +163,24 @@ the file is not served by linux-firmware.git's cgit plain endpoint.
 
 ## Boot chain
 
-BootROM, then TF-A, then U-Boot at sector 64, then GRUB (the loader that
-actually runs), then the kernel. Notes:
+BootROM, then TF-A, then U-Boot at sector 64, then the kernel via
+extlinux. Notes:
 
-- U-Boot is built from `rock-pi-4-rk3399_defconfig`; its control DTB is
-  not the board DTB, so grub.cfg carries an explicit `devicetree` line
-  pointing at `rk3399-rock-pi-4b-plus.dtb`. Without it, board-specific
-  nodes (Wi-Fi power sequence, Bluetooth UART child) are missing.
-- The generated configs intentionally mimic the archive's own shape
-  (`menuentry "Linux lts"`, timeout 1); deviations are limited to the
-  devicetree line, serial console args and `modloop_verify=no`.
-- GRUB emits a harmless `search ... no such device: alpine-uboot 3.24.1`
-  because the regenerated FAT uses label ALPINE. Boot proceeds regardless.
-- extlinux.conf is written as a U-Boot fallback but GRUB wins the scan.
+- U-Boot is built from `rock-pi-4-rk3399_defconfig`, whose stock default
+  device tree file points at the Rock Pi **4A**; the build rewrites
+  `CONFIG_DEFAULT_FDT_FILE` to `rockchip/rk3399-rock-pi-4b-plus.dtb` so
+  `$fdtfile` resolves the board DTB that ships in `/boot/dtbs-lts`.
+  Without it, board-specific nodes (Wi-Fi power sequence, Bluetooth UART
+  child) would be missing.
+- `uboot_install=yes` in the profile makes mkimage generate
+  `extlinux/extlinux.conf` with the stock generator (`FDTDIR` plus
+  `kernel_cmdline`, including the serial console) and stage the u-boot
+  packages on the media, exactly like the Generic U-Boot releases.
+  build.sh only asserts on the result; it writes no boot config itself.
+- `modloop_verify=no` was dropped: the initramfs verifies the modloop
+  only when a signature file exists beside it, and this profile builds
+  an unsigned modloop. Should a future build enable `--modloopsign`,
+  verification engages automatically.
 
 ## Serial console
 

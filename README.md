@@ -33,6 +33,12 @@ Silicon), which runs the same script in a throwaway `alpine` container:
 
     ./run-in-container.sh
 
+To sign locally built packages and the boot repository with an existing
+abuild key, specify its configuration directory. The directory is mounted
+read-only by the container wrapper:
+
+    ABUILD_USERDIR="$HOME/.abuild" ./run-in-container.sh
+
 Produces one image plus checksum in `output/`. Version overrides:
 
 | Variable | Default |
@@ -40,6 +46,7 @@ Produces one image plus checksum in `output/`. Version overrides:
 | APORTS_REF | 3.24-stable tip (73d5493e10884b94fa2fe468f33f9b8427193273) |
 | UBOOT_VERSION | v2026.07 |
 | TFA_VERSION | v2.13.0 |
+| ABUILD_USERDIR | Generate and reuse a key under `.cache/keys` |
 
 The first build fetches all sources and compiles the kernel (well over an
 hour); later builds reuse `.cache/` and are much faster.

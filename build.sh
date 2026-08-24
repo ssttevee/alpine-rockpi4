@@ -36,12 +36,14 @@ command -v apk >/dev/null 2>&1 \
     || die "apk(8) not found: build.sh must run on an Alpine host (try ./run-in-container.sh)"
 [ "$(apk --print-arch)" = aarch64 ] || die "host arch is $(apk --print-arch), image target is aarch64"
 for t in git curl wget gzip sha256sum cpio mksquashfs unsquashfs depmod modinfo \
-         abuild abuild-keygen abuild-sign sfdisk truncate dd mformat mcopy mtype; do
+         abuild abuild-keygen abuild-sign sfdisk truncate dd mformat mcopy mtype \
+         patch aarch64-none-elf-gcc arm-none-eabi-gcc; do
     command -v "$t" >/dev/null 2>&1 || die "missing tool: $t"
 done
 
-cross=aarch64-linux-gnu-
-[ "$(uname -m)" = aarch64 ] && cross=
+uboot_cross=aarch64-linux-gnu-
+[ "$(uname -m)" = aarch64 ] && uboot_cross=
+tfa_cross=aarch64-none-elf-
 
 SUDO=
 [ "$(id -u)" = 0 ] || SUDO=sudo
@@ -80,10 +82,30 @@ release=$RELEASE
 branch=v${release%.*}
 
 # ------------------------------------------------------------------ keys --
+source_abuild_userdir=${ABUILD_USERDIR:-}
 keys=$cache/keys
 mkdir -p "$keys"
 privkey=$keys/packager.rsa
-if [ ! -f "$privkey" ]; then
+if [ -n "$source_abuild_userdir" ]; then
+    [ -d "$source_abuild_userdir" ] || die "ABUILD_USERDIR not found: $source_abuild_userdir"
+    source_privkey=${PACKAGER_PRIVKEY:-}
+    if [ -z "$source_privkey" ] && [ -f "$source_abuild_userdir/abuild.conf" ]; then
+        source_privkey=$(unset PACKAGER_PRIVKEY; . "$source_abuild_userdir/abuild.conf"; printf '%s' "${PACKAGER_PRIVKEY:-}")
+    fi
+    if [ -z "$source_privkey" ]; then
+        set -- "$source_abuild_userdir"/*.rsa
+        [ "$#" = 1 ] && [ -f "$1" ] \
+            || die "set PACKAGER_PRIVKEY or keep exactly one private .rsa key in ABUILD_USERDIR"
+        source_privkey=$1
+    fi
+    if [ ! -f "$source_privkey" ] && [ -f "$source_abuild_userdir/${source_privkey##*/}" ]; then
+        source_privkey=$source_abuild_userdir/${source_privkey##*/}
+    fi
+    [ -f "$source_privkey" ] || die "abuild private key not found: $source_privkey"
+    [ -f "$source_privkey.pub" ] || die "abuild public key not found: $source_privkey.pub"
+    cp "$source_privkey" "$privkey"
+    cp "$source_privkey.pub" "$privkey.pub"
+elif [ ! -f "$privkey" ]; then
     ABUILD_USERDIR=$keys $SUDO abuild-keygen -a -n -i >/dev/null
     gen=$(find "$keys" -maxdepth 1 -name '*.rsa' ! -name 'packager.rsa' | head -n1)
     cp "$gen" "$privkey"
@@ -101,7 +123,8 @@ repo=$cache/repo
 distfiles=$cache/distfiles
 mkdir -p "$repo" "$distfiles"
 
-# abuild refuses to run as root; drive it through an unprivileged user.
+# abuild refuses to run as root; drive it through an unprivileged user
+# in the abuild group (the same setup Alpine contributors use).
 # The package directory is copied to local scratch first so compilation
 # never happens on a possibly-slow shared filesystem (distfiles and the
 # produced packages still land in the persistent cache).
@@ -117,13 +140,14 @@ build_pkg() {
         (cd "$scratch/main/${d##*/}" && export $env && abuild -r)
         return
     fi
+    rc=0
     getent passwd builder >/dev/null 2>&1 || $SUDO adduser -D builder
+    # abuild group membership is the sanctioned privilege boundary: the
+    # setuid abuild-sudo helper then allows exactly apk/adduser/addgroup.
     $SUDO adduser builder abuild >/dev/null 2>&1 || true
-    printf 'builder ALL=(ALL) NOPASSWD: ALL\n' | $SUDO tee /etc/sudoers.d/builder >/dev/null
-    $SUDO chmod 440 /etc/sudoers.d/builder
     $SUDO chown -R builder "$scratch" "$repo" "$distfiles" "$keys"
-    su builder -s /bin/sh -c "export $env; cd '$scratch/main/${d##*/}'; exec abuild -r"
-    rc=$?
+    su builder -s /bin/sh -c \
+        "export $env; cd '$scratch/main/${d##*/}'; exec abuild -r" || rc=$?
     $SUDO rm -rf "$scratch"
     return $rc
 }
@@ -142,22 +166,30 @@ for f in "$top"/.cache/patch-*.xz; do
 done
 
 kernver=$(awk -F= '$1=="pkgver"{gsub(/\"/,"",$2);print $2}' "$aports/main/linux-lts/APKBUILD")
-kernel_apk=$(find "$repo" -name "linux-lts-$kernver-r*.apk" 2>/dev/null | head -n1 || true)
-if [ -z "$kernel_apk" ]; then
+kernel_pkgrel=$(awk -F= '$1=="pkgrel"{gsub(/\"/,"",$2);print $2}' "$aports/main/linux-lts/APKBUILD")
+kernel_apk=$repo/main/aarch64/linux-lts-$kernver-r$kernel_pkgrel.apk
+if [ ! -f "$kernel_apk" ]; then
     echo ">> building linux-lts $kernver (this is the long step)"
     build_pkg "$aports/main/linux-lts"
 else
     echo ">> reusing cached linux-lts $kernver apk"
 fi
+[ -f "$kernel_apk" ] || die "linux-lts apk missing after build"
+KERNEL_PACKAGE_VERSION=${kernel_apk##*/linux-lts-}
+KERNEL_PACKAGE_VERSION=${KERNEL_PACKAGE_VERSION%.apk}
+export KERNEL_PACKAGE_VERSION
 build_pkg "$top/packages/rockpi4b-plus-firmware"
 find "$repo" -name 'rockpi4b-plus-firmware-*.apk' | grep -q . \
     || die "firmware apk missing after build"
-# mkinitfs 3.x routes *.files entries through lddtree, which silently
-# drops non-ELF payloads like firmware blobs; ship them via the config's
-# custom_files instead, which copies verbatim from the image rootfs.
+# mkinitfs 3.x routes *.files feature entries through lddtree -l, which
+# silently drops non-ELF payloads like firmware blobs, and the profile's
+# initfs_features can only toggle stock features — it cannot carry file
+# paths. The supported escape hatch is custom_files in mkinitfs.conf,
+# copied verbatim from the image rootfs. Only the features the profile
+# needs are overridden on the command line (-F), so the conf itself just
+# lists our two Bluetooth HCDs; everything else keeps stock defaults.
+mkdir -p /etc/mkinitfs
 cat > /etc/mkinitfs/mkinitfs.conf <<'CONF'
-features="ata base cdrom ext4 keymap kms mmc nvme raid scsi usb virtio phy"
-initfscomp="gzip"
 custom_files="
 	lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
 	lib/firmware/brcm/BCM43430A1.hcd"
@@ -170,7 +202,7 @@ if [ ! -f "$bl31" ]; then
     rm -rf "$tfa"
     git clone -q --depth 1 --branch "$TFA_VERSION" \
         https://github.com/TrustedFirmware-A/trusted-firmware-a.git "$tfa"
-    make -C "$tfa" CROSS_COMPILE=$cross PLAT=rk3399 -j"$(nproc)" >/dev/null
+    make -C "$tfa" CROSS_COMPILE=$tfa_cross PLAT=rk3399 -j"$(nproc)" >/dev/null
 fi
 uboot=$cache/u-boot-$UBOOT_VERSION
 firmware=$uboot/u-boot-rockchip.bin
@@ -178,17 +210,25 @@ if [ ! -f "$firmware" ]; then
     rm -rf "$uboot"
     git clone -q --depth 1 --branch "$UBOOT_VERSION" https://github.com/u-boot/u-boot.git "$uboot"
     make -C "$uboot" rock-pi-4-rk3399_defconfig >/dev/null
-    make -C "$uboot" CROSS_COMPILE=$cross BL31="$bl31" -j"$(nproc)" >/dev/null
+    # The stock defconfig defaults its device tree file to the Rock Pi 4A;
+    # point $fdtfile at this board so U-Boot's extlinux FDTDIR resolution
+    # picks the DTB that ships with this image.
+    "$uboot"/scripts/config --file "$uboot"/.config --set-str \
+        CONFIG_DEFAULT_FDT_FILE "rockchip/rk3399-rock-pi-4b-plus.dtb"
+    make -C "$uboot" olddefconfig >/dev/null
+    make -C "$uboot" CROSS_COMPILE=$uboot_cross BL31="$bl31" -j"$(nproc)" >/dev/null
 fi
 
 # --------------------------------------------------------------- mkimage --
 [ "$(id -u)" = 0 ] || die "image assembly requires root (re-run with sudo)"
 mkdir -p "$work/mkout"
+mkdir -p "$work/bin"
+cp "$(command -v update-kernel)" "$work/bin/update-kernel"
+patch -s "$work/bin/update-kernel" < "$patches/update-kernel-preserve-package-constraint.patch"
 echo ">> running mkimage (profile rockpi4bplus)"
-# apk3 gives preference to later repositories when the same package name
-# appears in several, so the local repository is passed last: our kernel
-# then beats the stock one regardless of cache state.
-(cd "$aports/scripts" && ./mkimage.sh \
+# The exact local kernel version is exported above so it remains selected even
+# when the rolling stable repository has a newer version.
+(cd "$aports/scripts" && PATH="$work/bin:$PATH" ./mkimage.sh \
     --tag "$release" \
     --outdir "$work/mkout" \
     --workdir "$work/mkwork" \
@@ -212,9 +252,9 @@ for f in boot/vmlinuz-lts boot/initramfs-lts boot/modloop-lts "$dtb" \
 done
 
 cfgfile=$(find "$media/boot" -maxdepth 1 -name 'config-*' | sort | head -n1)
+[ -n "$cfgfile" ] || die "no kernel config in boot tree"
 echo ">> kernel config under test: $cfgfile"
 grep -E '^CONFIG_(DRM|BT_HCIUART_BCM)=' "$cfgfile" | sed 's/^/>>   /'
-[ -n "$cfgfile" ] || die "no kernel config in boot tree"
 for sym in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION \
            DRM_DISPLAY_DP_AUX_BUS DRM_DISPLAY_HELPER DRM_GEM_DMA_HELPER \
            DRM_SYSFB_HELPER DRM_SIMPLEDRM DRM_ROCKCHIP DRM_DW_HDMI \
@@ -236,36 +276,22 @@ $dec "$media/boot/initramfs-lts" | cpio -it 2>/dev/null | grep -q 'BCM43430A1.ra
     || die "board Bluetooth HCD missing from initramfs"
 $dec "$media/boot/initramfs-lts" | cpio -it 2>/dev/null | grep -q 'modules.dep' \
     || die "module dependency map missing from initramfs"
+keyname=${privkey##*/}.pub
+$dec "$media/boot/initramfs-lts" | cpio -it 2>/dev/null | grep -q "etc/apk/keys/$keyname" \
+    || die "local APK signing key missing from initramfs"
 unsquashfs -l "$media/boot/modloop-lts" 2>/dev/null | grep -q 'brcmfmac43430-sdio.radxa,rockpi4b-plus.txt' \
     || die "board Wi-Fi firmware missing from modloop"
 unsquashfs -l "$media/boot/modloop-lts" 2>/dev/null | grep -q 'regulatory.db' \
     || die "regulatory database missing from modloop"
 
-# Boot configuration: the stock Generic U-Boot shape plus what this board
-# needs - the exact board DTB and a serial console.
-kernel_args="modules=loop,squashfs,sd-mod,usb-storage quiet console=tty1 console=ttyS2,115200n8 modloop_verify=no"
-mkdir -p "$media/extlinux" "$media/boot/grub"
-{
-    echo 'TIMEOUT 10'
-    echo 'PROMPT 1'
-    echo 'DEFAULT lts'
-    echo ''
-    echo 'LABEL lts'
-    echo 'MENU LABEL Linux lts'
-    echo 'KERNEL /boot/vmlinuz-lts'
-    echo 'INITRD /boot/initramfs-lts'
-    echo "FDT $dtb"
-    echo "APPEND $kernel_args"
-} > "$media/extlinux/extlinux.conf"
-{
-    echo 'set timeout=1'
-    echo ''
-    echo 'menuentry "Linux lts" {'
-    echo "    devicetree $dtb"
-    echo "    linux /boot/vmlinuz-lts $kernel_args"
-    echo '    initrd /boot/initramfs-lts'
-    echo '}'
-} > "$media/boot/grub/grub.cfg"
+extlinux_conf=$media/extlinux/extlinux.conf
+[ -f "$extlinux_conf" ] \
+    || die "mkimage produced no extlinux.conf (uboot_install set?)"
+grep -q 'console=ttyS2,115200n8' "$extlinux_conf" \
+    || die "extlinux.conf lost the serial console argument"
+if grep -q 'modloop_verify' "$extlinux_conf"; then
+    die "stale modloop_verify argument in extlinux.conf"
+fi
 
 # Pack the flashable image: U-Boot at sector 64, FAT32 labeled ALPINE.
 PARTITION_START=32768
@@ -285,7 +311,7 @@ mcopy -o -i "$image@@$offset" "$media/apks/.boot_repository" ::/apks/
 
 for p in ::/.alpine-release ::/apks/.boot_repository ::/boot/vmlinuz-lts \
          ::/boot/initramfs-lts ::/boot/modloop-lts ::$dtb \
-         ::/extlinux/extlinux.conf ::/boot/grub/grub.cfg; do
+         ::/extlinux/extlinux.conf ::/u-boot; do
     mtype -i "$image@@$offset" "$p" >/dev/null || die "missing image path: $p"
 done
 

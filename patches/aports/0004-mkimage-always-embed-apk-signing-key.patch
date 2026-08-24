@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] mkimage: always embed the APK signing key
+
+The boot repository is signed regardless of whether the modloop is signed.
+Pass its public key to update-kernel independently so diskless boot can trust
+the repository and install alpine-base into the new root.
+---
+diff --git a/scripts/mkimg.base.sh b/scripts/mkimg.base.sh
+index c61fd89..10721da 100644
+--- a/scripts/mkimg.base.sh
++++ b/scripts/mkimg.base.sh
+@@ -1,9 +1,10 @@
+ build_kernel() {
+-	local _flavor="$2" _modloopsign= _add
++	local _flavor="$2" _modloopsign= _apkpubkey= _add
+ 	shift 3
+ 	local _pkgs="$@"
++	[ -z "$_abuild_pubkey" ] || _apkpubkey="--apk-pubkey $_abuild_pubkey"
+ 	if [ "$modloop_sign" = "yes" ]; then
+-		_modloopsign="--modloopsign --apk-pubkey $_abuild_pubkey"
++		_modloopsign="--modloopsign"
+ 		if [ -z "$PACKAGER_PRIVKEY" ]; then
+ 			error "Need \$PACKAGER_PRIVKEY to be set for modloop_sign=yes"
+ 			return 1
+@@ -12,6 +13,7 @@ build_kernel() {
+ 	update-kernel \
+ 		$_hostkeys \
+ 		$_modloopsign \
++		$_apkpubkey \
+ 		--media \
+ 		--cache-dir "$APKROOT/etc/apk/cache" \
+ 		--keys-dir "$APKROOT/etc/apk/keys" \
