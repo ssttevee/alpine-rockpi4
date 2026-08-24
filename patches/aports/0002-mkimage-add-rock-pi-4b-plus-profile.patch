@@ -2,15 +2,21 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 Subject: [PATCH] mkimage: add ROCK Pi 4B Plus profile
 
 Generic U-Boot profile variant selecting the serial console,
-unsigned modloop (paired with modloop_verify=no on this board) and
-the board firmware package staged into rootfs, modloop and initramfs.
+unsigned modloop (the base profile defaults to signing, and only an
+opt-in mkimage switch exists) and the board firmware package staged
+into rootfs, modloop and initramfs. initfs_features is trimmed to
+what this board can actually use: mmc/scsi/usb for SD, eMMC and USB
+boot media, squashfs for the modloop, phy because the RK3399 USB and
+PCIe combo PHYs are modular, and the board firmware feature; ext4,
+kms, nvme, raid and virtio are dropped (display chain is built-in,
+NVMe and virtio hardware only matter after the modloop mounts).
 ---
 diff --git a/scripts/mkimg.rockpi4bplus.sh b/scripts/mkimg.rockpi4bplus.sh
 new file mode 100755
-index 0000000..fbcd647
+index 0000000..3ebc979
 --- /dev/null
 +++ b/scripts/mkimg.rockpi4bplus.sh
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,21 @@
 +profile_rockpi4bplus() {
 +	profile_base
 +	title="Radxa ROCK Pi 4B Plus"
@@ -21,8 +27,10 @@ index 0000000..fbcd647
 +	image_ext="tar.gz"
 +	arch="aarch64"
 +	kernel_flavors="lts"
-+	initfs_features="base ext4 kms mmc nvme phy raid scsi squashfs usb virtio rockpi4b-plus"
-+	kernel_cmdline="console=tty1 console=ttyS2,115200n8 modloop_verify=no"
++	initfs_features="base mmc phy rockpi4b-plus scsi squashfs usb"
++	kernel_cmdline="console=tty1 console=ttyS2,115200n8"
++	# profile_base defaults modloop_sign=yes; there is no mkimage switch to
++	# turn signing off, only --modloopsign to turn it on.
 +	modloop_sign=no
 +	modloop_addons="rockpi4b-plus-firmware"
 +	modloopfw="brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin \

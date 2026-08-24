@@ -30,6 +30,42 @@ The build uses the same tooling as the official releases:
    blobs — so the config route is what actually works.
 5. The final tarball is packed into the flashable image: upstream
    TF-A/U-Boot at sector 64, FAT32 media at sector 32768, label ALPINE.
+   The `.img.gz` wrapper (pigz when available) happens here rather than
+   through an `image_ext` hook: that mkimage dispatch (`create_image_*`)
+   builds whole raw disks itself — profile_rpiimg writes an RPi-specific
+   FAT layout — while this board needs U-Boot injected at fixed sectors
+   after the rootfs tarball exists.
+
+### initfs_features
+
+Trimmed to `base mmc phy rockpi4b-plus scsi squashfs usb`, each entry
+pinned to a hard requirement:
+
+- `base` — busybox, nlplug-findfs, modprobe, overlayfs (required)
+- `mmc` — `CONFIG_MMC_DW_ROCKCHIP=m`; SD/eMMC are the primary boot media
+- `scsi` — `CONFIG_BLK_DEV_SD=m`; sd_mod turns USB storage into a boot
+  device (usb-storage alone yields no block device)
+- `squashfs` — the modloop filesystem
+- `usb` — USB boot media, and it carries `kernel/fs/fat` + `kernel/fs/nls`,
+  i.e. the drivers that mount the FAT32 media partition itself
+- `phy` — upstream adds this for every arm target; the RK3399 USB/PCIe
+  combo PHYs are modules and sit in front of possible USB boot media
+- `rockpi4b-plus` — our feature file; inert during the build (the HCDs
+  travel via custom_files) but keeps on-device `mkinitfs` runs including
+  the Bluetooth firmware after regenerating an initramfs
+
+Dropped versus the base profile: `ext4` (modloop provides it once booted;
+rpi makes the same choice), `kms` (the display chain is built into this
+kernel by design and asserted so), `nvme`/`raid`/`virtio` (no such boot
+media on this board; NVMe via the M.2 slot only appears after modloop).
+
+### modloop signing and verification
+
+`modloop_sign=no` overrides the base profile's `yes` — there is no
+mkimage switch for disabling it, only opt-in `--modloopsign`. With no
+signature file next to the modloop, the initramfs skips verification by
+itself, so the old `modloop_verify=no` kernel argument was removed: if
+someone rebuilds with `--modloopsign`, verification engages automatically.
 
 ## Why the kernel is rebuilt
 
