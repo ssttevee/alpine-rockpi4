@@ -1,0 +1,47 @@
+# Maintainer: ROCK Pi 4B Plus image builders <image@rockpi4b.invalid>
+# Firmware for the Radxa ROCK Pi 4B Plus wireless module (Broadcom
+# BCM43430 on an Ampak AP6212), installed under the exact names the
+# drivers request at probe time:
+#   - brcmfmac derives board-specific names from the machine compatible
+#   - hci_bcm derives them from the controller-reported identity; the
+#     Ampak-authored BCM4343A1 payload is aliased accordingly because the
+#     Raspberry Pi BCM43430A1 build hangs this silicon after download.
+# Also ships an mkinitfs feature so the HCDs reach the initramfs, where
+# the built-in hci_uart_bcm probes before any modloop is mounted.
+pkgname=rockpi4b-plus-firmware
+pkgver=1.0.0
+pkgrel=0
+pkgdesc="Ampak AP6212 Wi-Fi/Bluetooth firmware for Radxa ROCK Pi 4B Plus"
+url="https://github.com/radxa/rkwifibt"
+arch="noarch"
+license="custom:proprietary"
+options="!check"
+source="cyfmac43430-sdio.bin::https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/cypress/cyfmac43430-sdio.bin
+	cyfmac43430-sdio.clm_blob::https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/cypress/cyfmac43430-sdio.clm_blob
+	brcmfmac43430-sdio.AP6212.txt::https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/brcm/brcmfmac43430-sdio.AP6212.txt
+	BCM4343A1.hcd::https://raw.githubusercontent.com/radxa/rkwifibt/develop/firmware/broadcom/AP6212A1/bt/BCM4343A1.hcd
+	BCM43430A1.hcd::https://raw.githubusercontent.com/RPi-Distro/bluez-firmware/master/broadcom/BCM43430A1.hcd"
+sha512sums="
+c057536953ef470cce6a326b0c836acb99ccdda284e695cd9c8efb1a3042f187a002c1d67f1689c05521605a74657dc42602f8e261de2f92d790c88e648bb692  cyfmac43430-sdio.bin
+becdd7d5a4414ab12df15aad3c60bd7719b92d9f14e52835d016abab4450b602bd85d57c08549bbce6184a76b2efc020865bb5826e3459f7473e99507cbaf09d  cyfmac43430-sdio.clm_blob
+2768d554ff2638a459cf0a72183d944f30e468b0ed0bf6a5f9302f67766c87f05d71767fa17a5de3ff72d5f7a71888a55900ebd33e4ee35eb54ad3b89881afb6  brcmfmac43430-sdio.AP6212.txt
+1ed71a22b5757439437688c185dd1a7234bd7794873524012ef8cc49f05c8b70fade76a3a656ece5c75f485e6c5bba85eff8cf73968c3ffa17f9bd29002c3b14  BCM4343A1.hcd
+355c940b4fd597101c332207678fd28154d7e7a90cb374b1fdf230d2061bf979af0209c5a423fca8d23ddb3d95abec741e7dd651da7f0aaa97459ed4fe4d2355  BCM43430A1.hcd
+"
+
+package() {
+	local fw="$pkgdir"/lib/firmware/brcm s="$srcdir"
+	install -Dm644 "$s"/cyfmac43430-sdio.bin \
+		"$fw"/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin
+	install -Dm644 "$s"/cyfmac43430-sdio.clm_blob "$fw"/brcmfmac43430-sdio.clm_blob
+	install -Dm644 "$s"/brcmfmac43430-sdio.AP6212.txt \
+		"$fw"/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt
+	install -Dm644 "$s"/BCM4343A1.hcd "$fw"/BCM43430A1.radxa,rockpi4b-plus.hcd
+	install -Dm644 "$s"/BCM43430A1.hcd "$fw"/BCM43430A1.hcd
+
+	install -d "$pkgdir"/etc/mkinitfs/features.d
+	{
+		echo '/lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd'
+		echo '/lib/firmware/brcm/BCM43430A1.hcd'
+	} > "$pkgdir"/etc/mkinitfs/features.d/rockpi4b-plus.files
+}

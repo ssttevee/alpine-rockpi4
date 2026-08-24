@@ -4,6 +4,29 @@ Technical rationale for everything the build changes, plus the diagnostic
 history that produced those decisions. For what the image *is*, read
 README.md instead.
 
+## How the image is built
+
+The build uses the same tooling as the official releases:
+
+1. aports is cloned at a pinned commit and two patches are applied:
+   the linux-lts config change below (plus a pkgrel bump so the local
+   package wins over the mirror), and a new `mkimg.rockpi4bplus.sh`
+   profile derived from the Generic U-Boot profile.
+2. `abuild` builds `linux-lts` and the `rockpi4b-plus-firmware` package
+   into a local repository that is passed to mkimage first.
+3. `scripts/mkimage.sh --profile rockpi4bplus` drives everything else:
+   it stages a rootfs with apk, then `update-kernel` (alpine-conf)
+   installs the kernel, runs `mkinitfs -b <rootfs>` for the initramfs
+   and packs modules plus firmware into the modloop squashfs.
+4. Two hooks carry the board specifics through that pipeline untouched:
+   `modloop_addons` stages the firmware package into the rootfs (its
+   files reach the modloop via update-kernel's `*.hcd` sweep and the
+   `--modloopfw` list for the Wi-Fi alias names), and the package ships
+   `/etc/mkinitfs/features.d/rockpi4b-plus.files`, which mkinitfs picks
+   up because feature directories resolve inside the `-b` basedir.
+5. The final tarball is packed into the flashable image: upstream
+   TF-A/U-Boot at sector 64, FAT32 media at sector 32768, label ALPINE.
+
 ## Why the kernel is rebuilt
 
 The stock Alpine kernel ships its RK3399 display, HDMI, RK808 PMIC and
@@ -30,7 +53,7 @@ their reasons:
 | DEVFREQ_GOV_SIMPLE_ONDEMAND | Mali GPU panfrost probes with -22 if this governor loses the coldplug race as a module |
 | RFKILL SERIAL_DEV_BUS SERIAL_DEV_CTRL_TTYPORT POWER_SEQUENCING | tri-state cap lifters, see below |
 | BT BT_HCIUART BT_HCIUART_BCM | serial Bluetooth stack; HCIUART_BCM is a bool and requires its parents built-in |
-| (disabled) MODULE_SIG MODULE_SIG_ALL MODULE_COMPRESS(_ALL) | rebuilt modloop is unsigned; compressed modules once produced empty depmod indexes inside the container |
+| (stock) MODULE_SIG off, MODULE_COMPRESS on | left at Alpine defaults; update-kernel decompresses modules and re-runs depmod itself, and the modloop stays unsigned (see below) |
 
 ### Tri-state cap lifting
 
@@ -51,11 +74,16 @@ modloop service refuses it by default and the system boots without
 
 ## Firmware delivery
 
-Firmware is baked into **both** the initramfs (`usr/lib/firmware`) and the
-modloop (`modules/firmware`, symlinked to /lib/firmware by OpenRC). The
-initramfs copy is required because built-in brcmfmac and hci_bcm probe at
-about 4 s, before any modloop exists; the modloop copy serves later
-requests.
+Firmware reaches the image through the `rockpi4b-plus-firmware` package.
+The modloop (`modules/firmware`, symlinked to /lib/firmware by OpenRC)
+gets the full set: update-kernel automatically copies every
+`/lib/firmware/brcm/*.hcd*` when btbcm is modular, adds regulatory.db
+when cfg80211 is modular, and the profile's `modloopfw` list adds the
+Wi-Fi alias names that modinfo cannot know about. The initramfs gets
+only the two Bluetooth HCDs, via the package's mkinitfs feature file,
+because built-in `hci_uart_bcm` probes around 4 s — before any modloop
+exists. brcmfmac stays modular and loads after the modloop mount, so it
+is served from there.
 
 Naming rules discovered on this hardware:
 
@@ -157,7 +185,7 @@ harmless at HCI speeds.
 | Component | Pin |
 |---|---|
 | Alpine archive | alpine-uboot 3.24.1 aarch64 |
-| Kernel recipe | aports 954487c7d11ef901fdf7350f9fa8638e7a45df4e (linux-lts 6.18.35-r0) |
+| Kernel recipe | aports 3.24-stable tip + patches/aports (linux-lts, local build, pkgrel=99 to outrank the mirror) |
 | TF-A | v2.13.0 |
 | U-Boot | v2026.07 |
 
@@ -168,3 +196,10 @@ Earlier builds produced suffixed variants (-debug, -builtin-drm, -quiet,
 the single image is the validated configuration, and the verbosity knobs
 it used to expose can be recreated by editing the APPEND lines in
 extlinux.conf or grub.cfg directly.
+
+Before the aports-based pipeline, the build ran inside a dedicated
+Docker image and hand-replaced kernel, initramfs and modloop inside a
+downloaded `alpine-uboot` tarball (manual cpio/mksquashfs work, custom
+grub.cfg, MODULE_SIG/MODULE_COMPRESS disabled). That scaffolding —
+Dockerfile, `scripts/build-image.sh`, the vendored archive — was retired
+in favour of the official mkimage/update-kernel flow described above.

@@ -18,21 +18,31 @@ Validated on hardware:
 
 ## Build
 
-Requires Docker. From a checkout containing an Alpine
-`alpine-uboot-*-aarch64.tar.gz` archive:
+The image is assembled with Alpine's own release tooling: a cloned
+[aports](https://github.com/alpinelinux/aports) tree (patched from
+`patches/`), `abuild`-built `linux-lts`, and `scripts/mkimage.sh`, whose
+`update-kernel` step produces the initramfs (mkinitfs) and modloop
+(mksquashfs) exactly as in the official Generic U-Boot releases.
 
-    ./build.sh
+Run it on an aarch64 Alpine host:
+
+    sudo ./build.sh
+
+Or on any machine with Docker/Podman (ARM64 recommended, e.g. Apple
+Silicon), which runs the same script in a throwaway `alpine` container:
+
+    ./run-in-container.sh
 
 Produces one image plus checksum in `output/`. Version overrides:
 
 | Variable | Default |
 |---|---|
-| ALPINE_ARCHIVE | single archive in the checkout root |
+| APORTS_REF | 3.24-stable tip (73d5493e10884b94fa2fe468f33f9b8427193273) |
 | UBOOT_VERSION | v2026.07 |
 | TFA_VERSION | v2.13.0 |
 
-The first build compiles TF-A, U-Boot and the kernel from source (well
-over an hour); later builds reuse `.cache/` and are much faster.
+The first build fetches all sources and compiles the kernel (well over an
+hour); later builds reuse `.cache/` and are much faster.
 
 ## Flash to eMMC
 
@@ -49,15 +59,15 @@ from microSD when written with dd.
     sector 64             TF-A + U-Boot
     sector 32768 (16 MiB) FAT32 diskless media (label ALPINE)
 
-## Deviations from the stock archive
+## Deviations from the stock release
 
 Kept to the minimum that preserves full hardware function; rationale and
 diagnostics in [DEBUGGING.md](DEBUGGING.md):
 
-- kernel rebuilt from Alpine's own recipe with the RK3399 display/HDMI,
-  RK808 PMIC, GPU-devfreq and serial-Bluetooth chains built in;
-  module signing/compression disabled
+- linux-lts rebuilt via Alpine's own recipe (patched aports, abuild) with
+  the RK3399 display/HDMI, RK808 PMIC, GPU-devfreq and serial-Bluetooth
+  chains built in
 - unsigned modloop accepted via `modloop_verify=no`
-- Wi-Fi/Bluetooth/regulatory firmware baked into initramfs and modloop
-  (the module ships without any of it)
+- a small board firmware package (AP6212 Wi-Fi/Bluetooth) delivered into
+  the modloop and, via an mkinitfs feature, the initramfs
 - board DTB passed explicitly by the bootloader, serial console enabled

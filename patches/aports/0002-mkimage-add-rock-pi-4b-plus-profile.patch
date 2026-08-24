@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] mkimage: add ROCK Pi 4B Plus profile
+
+Generic U-Boot profile variant selecting the serial console,
+unsigned modloop (paired with modloop_verify=no on this board) and
+the board firmware package staged into rootfs, modloop and initramfs.
+---
+diff --git a/scripts/mkimg.rockpi4bplus.sh b/scripts/mkimg.rockpi4bplus.sh
+new file mode 100755
+index 0000000..fbcd647
+--- /dev/null
++++ b/scripts/mkimg.rockpi4bplus.sh
+@@ -0,0 +1,19 @@
++profile_rockpi4bplus() {
++	profile_base
++	title="Radxa ROCK Pi 4B Plus"
++	desc="Alpine for the Radxa ROCK Pi 4B Plus.
++		Generic U-Boot layout with serial console.
++		Tarball."
++	image_name="alpine-rock-pi-4b-plus"
++	image_ext="tar.gz"
++	arch="aarch64"
++	kernel_flavors="lts"
++	initfs_features="base ext4 kms mmc nvme phy raid scsi squashfs usb virtio rockpi4b-plus"
++	kernel_cmdline="console=tty1 console=ttyS2,115200n8 modloop_verify=no"
++	modloop_sign=no
++	modloop_addons="rockpi4b-plus-firmware"
++	modloopfw="brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin \
++		brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt \
++		brcm/BCM43430A1.radxa,rockpi4b-plus.hcd"
++	apks="$apks iw wpa_supplicant"
++}
+\ No newline at end of file
