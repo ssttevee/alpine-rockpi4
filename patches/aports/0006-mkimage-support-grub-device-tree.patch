@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] mkimage: support an explicit GRUB device tree
+
+U-Boot EFI exposes its control DT to GRUB. Allow board profiles to replace it
+with the Linux board DT before starting the kernel.
+---
+diff --git a/scripts/mkimg.base.sh b/scripts/mkimg.base.sh
+index 42db9da..30b4105 100644
+--- a/scripts/mkimg.base.sh
++++ b/scripts/mkimg.base.sh
+@@ -138,7 +138,7 @@ syslinux_gen_config() {
+ }
+ 
+ grub_gen_config() {
+-	local _f _p _initrd
++	local _f _p _initrd _devicetree
+ 	echo "set timeout=1"
+ 	for _f in $kernel_flavors; do
+ 		if [ -z "${xen_params+set}" ]; then
+@@ -146,11 +146,13 @@ grub_gen_config() {
+ 			for _p in $initrd_ucode; do
+ 				_initrd="$_p $_initrd"
+ 			done
++			_devicetree=${grub_device_tree:+devicetree $grub_device_tree}
+ 
+ 			cat <<- EOF
+ 
+ 			menuentry "Linux $_f" {
+ 				linux	/boot/vmlinuz-$_f $initfs_cmdline $kernel_cmdline
+ 				initrd	$_initrd
++				$_devicetree
+ 			}
+ 			EOF
+ 		else
+diff --git a/scripts/mkimg.rockpi4bplus.sh b/scripts/mkimg.rockpi4bplus.sh
+index 63c3483..bbec430 100755
+--- a/scripts/mkimg.rockpi4bplus.sh
++++ b/scripts/mkimg.rockpi4bplus.sh
+@@ -10,6 +10,7 @@ profile_rockpi4bplus() {
+ 	arch="aarch64"
+ 	kernel_flavors="lts"
+ 	initfs_features="base mmc phy rockpi4b-plus scsi squashfs usb"
++	grub_device_tree="/boot/dtbs-lts/rockchip/rk3399-rock-pi-4b-plus.dtb"
+ 	kernel_cmdline="console=tty1 console=ttyS2,115200n8"
+ 	# profile_base defaults modloop_sign=yes; there is no mkimage switch to
+ 	# turn signing off, only --modloopsign to turn it on.

@@ -206,18 +206,28 @@ if [ ! -f "$bl31" ]; then
 fi
 uboot=$cache/u-boot-$UBOOT_VERSION
 firmware=$uboot/u-boot-rockchip.bin
-if [ ! -f "$firmware" ]; then
+uboot_dtb=rockchip/rk3399-rock-pi-4a
+linux_dtb=rockchip/rk3399-rock-pi-4b-plus
+if [ ! -f "$firmware" ] \
+    || ! grep -qx "CONFIG_DEFAULT_DEVICE_TREE=\"$uboot_dtb\"" "$uboot/.config"; then
     rm -rf "$uboot"
     git clone -q --depth 1 --branch "$UBOOT_VERSION" https://github.com/u-boot/u-boot.git "$uboot"
     make -C "$uboot" rock-pi-4-rk3399_defconfig >/dev/null
-    # The stock defconfig defaults its device tree file to the Rock Pi 4A;
-    # point $fdtfile at this board so U-Boot's extlinux FDTDIR resolution
-    # picks the DTB that ships with this image.
+    # Keep the board target's known-good 4A control DT for U-Boot and SPL.
+    # extlinux and GRUB load the external 4B Plus DT for Linux.
     "$uboot"/scripts/config --file "$uboot"/.config --set-str \
-        CONFIG_DEFAULT_FDT_FILE "rockchip/rk3399-rock-pi-4b-plus.dtb"
+        CONFIG_DEFAULT_DEVICE_TREE "$uboot_dtb"
+    "$uboot"/scripts/config --file "$uboot"/.config --set-str \
+        CONFIG_DEFAULT_FDT_FILE "$linux_dtb.dtb"
+    "$uboot"/scripts/config --file "$uboot"/.config --set-str \
+        CONFIG_OF_LIST "$uboot_dtb"
+    "$uboot"/scripts/config --file "$uboot"/.config --set-str \
+        CONFIG_SPL_OF_LIST "$uboot_dtb"
     make -C "$uboot" olddefconfig >/dev/null
     make -C "$uboot" CROSS_COMPILE=$uboot_cross BL31="$bl31" -j"$(nproc)" >/dev/null
 fi
+grep -aq 'Radxa ROCK Pi 4A' "$uboot/u-boot.dtb" \
+    || die "U-Boot did not embed its supported ROCK Pi 4A control device tree"
 
 # --------------------------------------------------------------- mkimage --
 [ "$(id -u)" = 0 ] || die "image assembly requires root (re-run with sudo)"
@@ -292,6 +302,8 @@ grep -q 'console=ttyS2,115200n8' "$extlinux_conf" \
 if grep -q 'modloop_verify' "$extlinux_conf"; then
     die "stale modloop_verify argument in extlinux.conf"
 fi
+grep -Fq "devicetree /boot/dtbs-lts/$linux_dtb.dtb" "$media/boot/grub/grub.cfg" \
+    || die "GRUB config does not load the ROCK Pi 4B Plus device tree"
 
 # Pack the flashable image: U-Boot at sector 64, FAT32 labeled ALPINE.
 PARTITION_START=32768
