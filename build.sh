@@ -7,7 +7,7 @@ branch=v${ALPINE_VERSION%.*}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools grub grub-efi sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch
+apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools u-boot-tools sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch
 mkdir -p repo/aarch64 "$HOME/.mkimage" media
 cp /input/keys/*.rsa.pub /usr/share/apk/keys/aarch64/
 # Only trust the input keys in the target staging root, not the host tools.
@@ -33,6 +33,9 @@ fi
 cp /project/mkimg.rockpi4bplus.sh "$HOME/.mkimage/"
 printf '%s\n' kernel/drivers/dma/pl330.ko >/etc/mkinitfs/features.d/rockpi4.modules
 printf '%s\n' 'custom_files="lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd lib/firmware/brcm/BCM43430A1.hcd.zst"' >/etc/mkinitfs/mkinitfs.conf
+(cd /project && sh test-profile.sh "$work/aports/scripts")
+sh /project/init-media.sh /usr/share/mkinitfs/initramfs-init "$work/rockpi-init"
+printf 'init="%s/rockpi-init"\n' "$work" >> /etc/mkinitfs/mkinitfs.conf
 export MKSQUASHFS_OPTS='-processors 6 -no-progress'
 base=https://dl-cdn.alpinelinux.org/alpine/$branch
 name=alpine-rock-pi-4b-plus-$ALPINE_VERSION-aarch64

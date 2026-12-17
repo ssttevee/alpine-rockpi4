@@ -15,31 +15,22 @@ profile_rockpi4bplus() {
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst
         brcm/brcmfmac43430-sdio.clm_blob.zst
         brcm/BCM43430A1.radxa,rockpi4b-plus.hcd"
-    uboot_install=yes
-    grub_mod="$grub_mod search_fs_file fdt"
+    # Use a U-Boot script and the kernel's own EFI stub instead of GRUB.
+    uboot_install=
+    grub_mod=
     apks="$apks iw wpa_supplicant"
 }
 
-# Keep Alpine's extlinux section, but don't ship bootloaders for unrelated SBCs.
-build_uboot() {
+section_rockpi_loader() {
+    [ "$PROFILE" = rockpi4bplus ] || return 0
+    build_section rockpi_loader "$ARCH"
+}
+
+build_rockpi_loader() {
     apk fetch --root "$APKROOT" --stdout u-boot-rockpi4 | tar -C "$DESTDIR" -xz usr/share/u-boot
     mv "$DESTDIR/usr/share/u-boot" "$DESTDIR/u-boot"
     rmdir "$DESTDIR/usr/share" "$DESTDIR/usr"
-}
-
-# FAT media do not have Alpine's ISO volume label. Prefer the EFI boot device.
-grub_gen_earlyconf() {
-    echo 'if [ ! -f /boot/grub/grub.cfg ]; then search --no-floppy --set=root --file /boot/grub/grub.cfg; fi'
-    echo 'set prefix=($root)/boot/grub'
-}
-
-grub_gen_config() {
-    cat <<EOF
-set timeout=1
-menuentry "Alpine Linux $kernel_flavors" {
-    linux /boot/vmlinuz-$kernel_flavors $initfs_cmdline $kernel_cmdline
-    initrd /boot/initramfs-$kernel_flavors
-    devicetree /boot/dtbs-$kernel_flavors/rockchip/rk3399-rock-pi-4b-plus.dtb
-}
-EOF
+    mkdir -p "$DESTDIR/boot"
+    mkimage -A arm64 -O linux -T script -C none -n rockpi4 -d /project/boot.cmd "$DESTDIR/boot/rockpi4.scr"
+    cp "$DESTDIR/boot/rockpi4.scr" "$DESTDIR/boot.scr"
 }

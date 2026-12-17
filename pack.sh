@@ -7,8 +7,7 @@ loader=u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin
 mod=boot/modloop-rockpi4
 init=boot/initramfs-rockpi4
 files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
-    boot/vmlinuz-rockpi4 $init $mod $dtb $loader efi/boot/bootaa64.efi
-    extlinux/extlinux.conf boot/grub/grub.cfg"
+    boot/vmlinuz-rockpi4 $init $mod $dtb $loader boot.scr boot/rockpi4.scr"
 for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
 set -- media/boot/config-*-rockpi4
 test "$#" = 1 && test -s "$1" || exit 1
@@ -21,18 +20,17 @@ for opt in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION DRM_DISPLAY_DP
     POWER_SEQUENCING BT BT_HCIUART BT_HCIUART_BCM FW_LOADER_COMPRESS_ZSTD; do
     grep -Fxq "CONFIG_$opt=y" "$1" || { echo "Missing $opt" >&2; exit 1; }
 done
-for cfg in media/boot/grub/grub.cfg media/extlinux/extlinux.conf; do
-    grep -Fq 'usb-storage,pl330 quiet console=tty1 console=ttyS2,115200n8' "$cfg"
-    ! grep -q modloop_verify "$cfg" || exit 1
-done
-grep -Fq "devicetree /$dtb" media/boot/grub/grub.cfg
-grep -Fq 'FDTDIR /boot/dtbs-rockpi4' media/extlinux/extlinux.conf
+cmp media/boot.scr media/boot/rockpi4.scr
+grep -aFq '/boot/rockpi4.scr' "media/$loader"
+grep -aFq 'bootefi ${kernel_addr_r}' media/boot.scr
+grep -aFq 'alpine_repo=/media/mmcblk${devnum}p1/apks' media/boot.scr
 mkdir unpack
 case $(od -An -tx1 -N4 "media/$init" | tr -d ' ') in
     28b52ffd) zstd -dc "media/$init" > init.cpio ;;
     *) gzip -dc "media/$init" > init.cpio ;;
 esac
 (cd unpack && cpio -id --quiet --no-absolute-filenames < ../init.cpio)
+grep -Fq 'if ! rockpi_select_media; then' unpack/init
 key=${pub##*/}
 cmp "$pub" "unpack/etc/apk/keys/$key"
 test -s "unpack/lib/modules/$release/modules.dep"

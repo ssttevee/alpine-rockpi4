@@ -12,7 +12,7 @@ board-input/
   aarch64/
     linux-rockpi4-6.18.44-r0.apk
     rockpi4b-plus-firmware-1.0.0-r1.apk
-    u-boot-rockpi4-2026.07-r0.apk
+    u-boot-rockpi4-2026.07-r1.apk
 ```
 
 ```sh
@@ -25,7 +25,7 @@ The release selects the Alpine container branch, aports tag, main/community bran
 
 ```sh
 HOST_PROJECT=/mnt/user/appdata/hermes-agent/projects/rockpi4-image \
-BOARD_INPUT=/mnt/user/appdata/hermes-agent/projects/rocklab/release-input \
+BOARD_INPUT=/mnt/user/appdata/hermes-agent/projects/rocklab/sd-input \
 ./run-in-container.sh
 ```
 
@@ -33,7 +33,9 @@ Only use `build.sh` inside the disposable builder: it installs tools and modifie
 
 ## Architecture and tests
 
-`mkimg.rockpi4bplus.sh` is an Alpine mkimage plugin. It selects `linux-rockpi4`, adds firmware and early PL330 DMA, stages only the matching bootloader, and gives GRUB the 4B+ Linux DT rather than the 4A control DT. The only upstream patch removes `--no-chown` for apk-tools 3 as root. Run `sh test-profile.sh /path/to/aports/scripts` to check configuration generation.
+`mkimg.rockpi4bplus.sh` selects `linux-rockpi4`, firmware and early PL330 DMA. U-Boot r1 prefers `/boot/rockpi4.scr` on SD, then eMMC. This is a trusted removable-media boot policy; remove untrusted cards. The script boots the unmodified EFI kernel with the external 4B+ DT via `bootefi`, without GRUB or extlinux. A root `boot.scr` copy supports standard script discovery. With an older eMMC bootloader, stop autoboot and run `bootmeth order script` then `bootflow scan -lb mmc1` to select SD explicitly. Do not save these settings. The BootROM still prefers a valid eMMC loader, so use the Maskrom button to test the SD loader itself.
+
+The DT aliases fix mmc0=eMMC and mmc1=SD. `boot.cmd` passes the selected partition's `alpine_repo=`. Alpine normally locates overlays and modloops independently of that argument. `init-media.sh` inserts `select-media.sh` after diskless discovery in the builder's initramfs, removing competing media mounts and overlay candidates before package installation. Other devices remain accessible as block devices. This assumes the stock board DT, first FAT partition and stock mount paths; alternate media layouts or overlays changing those paths require separate testing. Regenerate with this builder, not a bare `update-kernel`, to retain the initramfs customization. The aports patch removes `--no-chown` for apk-tools 3 as root. Run `sh test-profile.sh /path/to/aports/scripts` to check configuration generation and both simulated MMC layouts.
 
 `pack.sh` checks the configuration, module and firmware inventory, modloop signature, release and boot paths. It writes the combined loader at sector 64, FAT32 at sector 32768 and compares critical files read back from the finished media. Output: `output/*.img.gz` and sidecar SHA-256. No installer overlay or automatic eMMC writes. U-Boot console: 1500000 8N1; Linux: 115200 8N1.
 
