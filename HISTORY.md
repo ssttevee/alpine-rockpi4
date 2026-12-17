@@ -1,4 +1,6 @@
-# Debugging and Design Notes
+# Historical debugging notes (pre-package 3.24.1 prototype)
+
+These are archived investigation notes, not the current build procedure. See README.md for the package-based build, signing, and current hardware limitations.
 
 Technical rationale for everything the build changes, plus the diagnostic
 history that produced those decisions. For what the image *is*, read

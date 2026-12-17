@@ -1,0 +1,74 @@
+#!/bin/sh
+set -eu
+name=$1
+pub=$2
+dtb=boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb
+loader=u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin
+mod=boot/modloop-rockpi4
+init=boot/initramfs-rockpi4
+files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
+    boot/vmlinuz-rockpi4 $init $mod $dtb $loader efi/boot/bootaa64.efi
+    extlinux/extlinux.conf boot/grub/grub.cfg"
+for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
+set -- media/boot/config-*-rockpi4
+test "$#" = 1 && test -s "$1" || exit 1
+release=${1#media/boot/config-}
+for opt in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION DRM_DISPLAY_DP_AUX_BUS \
+    DRM_DISPLAY_HELPER DRM_GEM_DMA_HELPER DRM_SYSFB_HELPER DRM_SIMPLEDRM DRM_ROCKCHIP \
+    DRM_DW_HDMI CEC_CORE MFD_RK8XX MFD_RK8XX_I2C REGULATOR_RK808 COMMON_CLK_RK808 \
+    I2C I2C_RK3X REGMAP_I2C ROCKCHIP_IODOMAIN PHY_ROCKCHIP_INNO_HDMI \
+    DEVFREQ_GOV_SIMPLE_ONDEMAND RFKILL SERIAL_DEV_BUS SERIAL_DEV_CTRL_TTYPORT \
+    POWER_SEQUENCING BT BT_HCIUART BT_HCIUART_BCM FW_LOADER_COMPRESS_ZSTD; do
+    grep -Fxq "CONFIG_$opt=y" "$1" || { echo "Missing $opt" >&2; exit 1; }
+done
+for cfg in media/boot/grub/grub.cfg media/extlinux/extlinux.conf; do
+    grep -Fq 'usb-storage,pl330 quiet console=tty1 console=ttyS2,115200n8' "$cfg"
+    ! grep -q modloop_verify "$cfg" || exit 1
+done
+grep -Fq "devicetree /$dtb" media/boot/grub/grub.cfg
+grep -Fq 'FDTDIR /boot/dtbs-rockpi4' media/extlinux/extlinux.conf
+mkdir unpack
+case $(od -An -tx1 -N4 "media/$init" | tr -d ' ') in
+    28b52ffd) zstd -dc "media/$init" > init.cpio ;;
+    *) gzip -dc "media/$init" > init.cpio ;;
+esac
+(cd unpack && cpio -id --quiet --no-absolute-filenames < ../init.cpio)
+key=${pub##*/}
+cmp "$pub" "unpack/etc/apk/keys/$key"
+test -s "unpack/lib/modules/$release/modules.dep"
+test -s "unpack/lib/modules/$release/kernel/drivers/dma/pl330.ko"
+test -s unpack/lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
+openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
+unsquashfs -l "media/$mod" > list
+for entry in "$release/modules.dep" "$release/kernel/sound/soc/codecs/snd-soc-es8316.ko" \
+    "$release/kernel/sound/soc/generic/snd-soc-audio-graph-card.ko" firmware/regulatory.db \
+    firmware/brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst \
+    firmware/brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst; do
+    grep -Fxq "squashfs-root/modules/$entry" list || { echo "Missing $entry" >&2; exit 1; }
+done
+apk --no-network --keys-dir "$PWD/unpack/etc/apk/keys" --repositories-file /dev/null \
+    --arch aarch64 -X "$PWD/media/apks" search -x alpine-release > version
+grep -F "alpine-release-$ALPINE_VERSION-r" version || { echo 'Release does not match live stable repository' >&2; exit 1; }
+image=$PWD/$name.img
+start=32768
+truncate -s 1024M "$image"
+printf 'label: dos\nunit: sectors\n\nstart=%s, type=c, bootable\n' "$start" | sfdisk "$image" >/dev/null
+size=$(stat -c %s "media/$loader")
+[ "$size" -gt 0 ] && [ "$size" -le "$(( (start - 64) * 512 ))" ] || exit 1
+dd if="media/$loader" of="$image" bs=512 seek=64 conv=notrunc status=none
+fat=$image@@$((start * 512))
+mformat -i "$fat" -F -v ALPINE ::
+mcopy -s -i "$fat" media/* ::
+mcopy -o -i "$fat" media/.alpine-release ::
+mcopy -o -i "$fat" media/apks/.boot_repository ::/apks/
+cmp -n "$size" "media/$loader" "$image" 0 32768
+for f in $files; do
+    mcopy -o -i "$fat" "::/$f" checkfile
+    cmp "media/$f" checkfile
+done
+pigz -n -9 -p 6 -c "$image" > "$name.img.gz"
+gzip -t "$name.img.gz"
+sha256sum "$name.img.gz" > "$name.img.gz.sha256"
+chown "$OUTPUT_OWNER" "$name.img.gz" "$name.img.gz.sha256"
+mv "$name.img.gz" "$name.img.gz.sha256" /output/
+(cd /output && sha256sum -c "$name.img.gz.sha256")

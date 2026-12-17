@@ -1,80 +1,40 @@
-# Alpine Linux image for the Radxa ROCK Pi 4B Plus
+# Diskless Alpine for Radxa ROCK Pi 4B+
 
-A blank-state, diskless [Alpine Linux](https://alpinelinux.org/) image for
-the Radxa ROCK Pi 4B Plus (RK3399). It boots to a login prompt on HDMI and
-serial, keeps nothing persistent, and is meant as a clean base to build on.
-Nothing else — for usage questions consult the official
-[Alpine wiki](https://wiki.alpinelinux.org/wiki/Main_Page) (diskless mode,
-apk, lbu, setup scripts).
-
-Validated on hardware:
-
-- serial console on the debug UART at 115200 baud
-- native HDMI display and login console
-- boot from eMMC (flash via Maskrom USB) and microSD
-- Wi-Fi (BCM43430/AP6212) attaching automatically at boot
-- Bluetooth (hci0, patchram applied)
-- Mali GPU probe (panfrost)
+This image uses Alpine's release scripts and stock userland. It consumes three separately built, trusted APKs instead of compiling Linux, U-Boot or TF-A during assembly. The source recipes are in `alpine-linux-packages/rockpi4/`. This is a development build: do not distribute the Ampak firmware without verifying its license.
 
 ## Build
 
-The image is assembled with Alpine's own release tooling: a cloned
-[aports](https://github.com/alpinelinux/aports) tree (patched from
-`patches/`), `abuild`-built `linux-lts`, and `scripts/mkimage.sh`, whose
-`update-kernel` step produces the initramfs (mkinitfs) and modloop
-(mksquashfs) exactly as in the official Generic U-Boot releases.
+Use Docker or set `ENGINE=podman`. Run from a trusted checkout with a fresh `output/` directory. Stage exactly one version of each package under `board-input/` (ignored by Git):
 
-Run it on an aarch64 Alpine host:
+```text
+board-input/
+  keys/                        # trusted APK signer public keys only, original names
+  aarch64/
+    linux-rockpi4-6.18.44-r0.apk
+    rockpi4b-plus-firmware-1.0.0-r1.apk
+    u-boot-rockpi4-2026.07-r0.apk
+```
 
-    sudo ./build.sh
+```sh
+./run-in-container.sh
+# To override the release:
+ALPINE_VERSION=3.24.4 ./run-in-container.sh
+```
 
-Or on any machine with Docker/Podman (ARM64 recommended, e.g. Apple
-Silicon), which runs the same script in a throwaway `alpine` container:
+The release selects the Alpine container branch, aports tag, main/community branch and image name. The mirrors roll forward; the build rejects a different `alpine-release` version rather than mislabeling the media. This is not a historical package snapshot. New branches need compatible board APKs; the kernel is independently versioned. `BOARD_INPUT` and `HOST_PROJECT` override absolute paths **on the Docker daemon host**. For CharlesNAS:
 
-    ./run-in-container.sh
+```sh
+HOST_PROJECT=/mnt/user/appdata/hermes-agent/projects/rockpi4-image \
+BOARD_INPUT=/mnt/user/appdata/hermes-agent/projects/rocklab/release-input \
+./run-in-container.sh
+```
 
-To sign locally built packages and the boot repository with an existing
-abuild key, specify its configuration directory. The directory is mounted
-read-only by the container wrapper:
+Only use `build.sh` inside the disposable builder: it installs tools and modifies the container's build configuration. No host signing key or block device is needed. `mkimage` signs the diskless APK index and modloop with a fresh disposable key. This is not secure boot or a durable release signature. Keep the input public keys from a trusted source and verify the output checksum separately.
 
-    ABUILD_USERDIR="$HOME/.abuild" ./run-in-container.sh
+## Architecture and tests
 
-Produces one image plus checksum in `output/`. Version overrides:
+`mkimg.rockpi4bplus.sh` is an Alpine mkimage plugin. It selects `linux-rockpi4`, adds firmware and early PL330 DMA, stages only the matching bootloader, and gives GRUB the 4B+ Linux DT rather than the 4A control DT. The only upstream patch removes `--no-chown` for apk-tools 3 as root. Run `sh test-profile.sh /path/to/aports/scripts` to check configuration generation.
 
-| Variable | Default |
-|---|---|
-| APORTS_REF | 3.24-stable tip (73d5493e10884b94fa2fe468f33f9b8427193273) |
-| UBOOT_VERSION | v2026.07 |
-| TFA_VERSION | v2.13.0 |
-| ABUILD_USERDIR | Generate and reuse a key under `.cache/keys` |
+`pack.sh` checks the configuration, module and firmware inventory, modloop signature, release and boot paths. It writes the combined loader at sector 64, FAT32 at sector 32768 and compares critical files read back from the finished media. Output: `output/*.img.gz` and sidecar SHA-256. No installer overlay or automatic eMMC writes. U-Boot console: 1500000 8N1; Linux: 115200 8N1.
 
-The first build fetches all sources and compiles the kernel (well over an
-hour); later builds reuse `.cache/` and are much faster.
-
-## Flash to eMMC
-
-Put the board in Maskrom mode with the single target connected, then:
-
-    ./flash-emmc.sh [--yes] [image.img.gz]
-
-This erases the eMMC and writes the complete image. The same image boots
-from microSD when written with dd.
-
-## Image layout
-
-    sector 0              MBR
-    sector 64             TF-A + U-Boot
-    sector 32768 (16 MiB) FAT32 diskless media (label ALPINE)
-
-## Deviations from the stock release
-
-Kept to the minimum that preserves full hardware function; rationale and
-diagnostics in [DEBUGGING.md](DEBUGGING.md):
-
-- linux-lts rebuilt via Alpine's own recipe (patched aports, abuild) with
-  the RK3399 display/HDMI, RK808 PMIC, GPU-devfreq and serial-Bluetooth
-  chains built in
-- unsigned modloop accepted via `modloop_verify=no`
-- a small board firmware package (AP6212 Wi-Fi/Bluetooth) delivered into
-  the modloop and, via an mkinitfs feature, the initramfs
-- board DTB passed explicitly by the bootloader, serial console enabled
+Test on removable media first. Existing eMMC U-Boot can load an SD operating system without testing the new SD bootloader. Confirm the early banner, selected DT, kernel, APK repository, loop backing file and audio devices independently. `flash-emmc.sh` is destructive recovery tooling only; use an explicit image and verified loader. It overwrites the image-sized region, not the entire chip. See [HISTORY.md](HISTORY.md) for earlier hardware investigation.

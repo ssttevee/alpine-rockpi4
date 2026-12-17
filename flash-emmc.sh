@@ -8,10 +8,10 @@ die() {
 
 usage() {
     printf '%s\n' \
-        "usage: $0 [--yes] [image.img.gz] [rk3399_loader.bin]" \
+        "usage: $0 [--yes] image.img.gz [rk3399_loader.bin]" \
         "" \
         "Writes a complete compressed disk image to the eMMC of the single" \
-        "RK3399 device connected in Maskrom mode. All eMMC data is erased."
+        "RK3399 device in Maskrom mode. Overwrites the image-sized region from sector zero."
 }
 
 assume_yes=0
@@ -19,10 +19,10 @@ if [ "${1:-}" = "--yes" ]; then
     assume_yes=1
     shift
 fi
-[ "$#" -le 2 ] || { usage >&2; exit 2; }
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { usage >&2; exit 2; }
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-image=${1:-$root/output/alpine-rock-pi-4b-plus-3.24.1-aarch64.img.gz}
+image=$1
 loader=${2:-$root/rk3399_loader_v1.27.126.bin}
 
 command -v rkdeveloptool >/dev/null 2>&1 || die "rkdeveloptool is not on PATH"
