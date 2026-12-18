@@ -21,6 +21,8 @@ for opt in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION DRM_DISPLAY_DP
     grep -Fxq "CONFIG_$opt=y" "$1" || { echo "Missing $opt" >&2; exit 1; }
 done
 cmp media/boot.scr media/boot/rockpi4.scr
+grep -aFq 'console=tty1 console=ttyS2,1500000n8 ' media/boot.scr
+grep -aFq 'baudrate=1500000' "media/$loader"
 grep -aFq '/boot/rockpi4.scr' "media/$loader"
 grep -aFq 'bootefi ${kernel_addr_r}' media/boot.scr
 grep -aFq 'alpine_repo=/media/mmcblk${devnum}p1/apks' media/boot.scr

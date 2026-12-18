@@ -9,7 +9,7 @@ profile_rockpi4bplus() {
     kernel_flavors=rockpi4
     initfs_features="base mmc phy scsi squashfs usb rockpi4"
     initfs_cmdline="modules=loop,squashfs,sd-mod,usb-storage,pl330 quiet"
-    kernel_cmdline="console=tty1 console=ttyS2,115200n8"
+    kernel_cmdline="console=tty1 console=ttyS2,1500000n8"
     modloop_addons=rockpi4b-plus-firmware
     modloopfw="brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst
