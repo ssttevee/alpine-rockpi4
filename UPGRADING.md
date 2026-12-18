@@ -6,7 +6,13 @@
 - **Kernel or board image:** build a matching [release](RELEASE.md) and export its [boot files](release/UPDATE-FORMAT.md). Do not point `setup-bootable` at a compressed raw image. The exporter makes no changes to a card.
 - **Bootloader:** a separate installation decision. A file update does not replace the raw loader or change which loader the ROM runs.
 
-The tests so far cover Alpine 3.24.4 on microSD, with a 6.18.68 → 7.3.9 kernel-track change. They do **not** establish an Alpine branch upgrade, general rollback safety, or a safe live eMMC upgrade.
+The same-version helper below was tested on Alpine 3.24.4 image files. It intentionally rejects cross-release updates. The separate physical microSD test used `setup-bootable -u` for a 6.18.68 → 7.3.9 kernel-track change.
+
+### Branch migration test: 3.24.4 → 3.25.1
+
+A separate, supervised offline migration on one board retained the existing 7.3.9 board kernel (matching 3.25's signed `linux-lts` version and revision), loader and partition layout. The test replaced the release files, migrated the saved v3.24 mirror to v3.25, replaced the disposable image signing keys, and rebuilt the cache against the target branch. The saved world was `alpine-base`, `openssl`, and `tree`. All 29 packages resolved offline before the card was written.
+
+Two offline cold boots, one after `lbu commit`, verified Alpine 3.25.1 userspace, `tree`, the saved configuration marker, SD-only repository and modloop selection, the modloop signature, all eight manifest file hashes and `swclock` alone. An intervening online `apk update` and upgrade simulation succeeded. This was not a live `apk upgrade` across branches. Do not bypass the same-version check or assume arbitrary overlays, pinned packages, third-party repositories or live eMMC upgrades are covered.
 
 ## Regular updates
 
