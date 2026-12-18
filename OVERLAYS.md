@@ -31,6 +31,25 @@ regulators or pins. Do not change storage aliases or enable unverified pins.
 Successful application is not proof of electrical safety, driver support or
 compatibility across kernel updates. This is unrelated to Alpine's apkovl.
 
+## Optional I²C7 example (source only)
+
+The [Radxa pinout](https://docs.radxa.com/en/rock4/hardware/rock4-gpio)
+assigns header pin 3 to SDA and 5 to SCL. Both use 3.0 V logic with onboard
+4.7 kΩ pull-ups. Check your board revision, disconnect power before wiring,
+and do not connect pull-ups to 3.3 V or 5 V. Do not enable this if either
+pin is already in use. This example has been checked against the Linux DTB,
+not electrically validated with a peripheral.
+
+```sh
+dtc -@ -I dts -O dtb -o i2c7.dtbo overlays/i2c7.dts
+```
+
+Copy `i2c7.dtbo` to `/boot/overlays/` on the FAT partition and set
+`overlays=i2c7` in `/boot/rockpi4.txt`. The overlay only enables the existing
+controller and uses its original pin configuration. For userspace access,
+load `i2c-dev` and identify the adapter by its `ff160000` device path under
+`/sys/bus/i2c/devices/`; do not assume its Linux bus number.
+
 ## Installation cards
 
 Editing the FAT partition changes the raw image hash. Even after restoring
