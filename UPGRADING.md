@@ -14,6 +14,8 @@ A separate, supervised offline migration on one board retained the existing 7.3.
 
 Two offline cold boots, one after `lbu commit`, verified Alpine 3.25.1 userspace, `tree`, the saved configuration marker, SD-only repository and modloop selection, the modloop signature, all eight manifest file hashes and `swclock` alone. An intervening online `apk update` and upgrade simulation succeeded. This was not a live `apk upgrade` across branches. Do not bypass the same-version check or assume arbitrary overlays, pinned packages, third-party repositories or live eMMC upgrades are covered.
 
+Rollback was tested by restoring the original 3.24.4 FAT partition from a verified full-card backup while powered off. The next offline cold boot restored the original LBU archive hash, v3.24 repository, `tree` package and saved setting. The signed modloop verified. Both releases ran `7.3.9-0-rockpi4`, so `uname -r` alone could not establish rollback. This tests backup restoration, not a package downgrade.
+
 ## Regular updates
 
 Verify UTC first (`date -u`), especially without a battery. The build timestamp is only a lower bound. Synchronize the clock before using HTTPS; do not disable TLS checks. Confirm `/etc/apk/repositories` has the selected local boot repository and the intended stable Alpine mirror, not edge. Confirm `/etc/lbu/lbu.conf` and `readlink /etc/apk/cache` refer to your persistence medium. A fresh installation needs LBU and an APK cache configured first; see [Alpine local backup](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
