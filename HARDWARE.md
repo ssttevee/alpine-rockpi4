@@ -36,11 +36,17 @@ The optional `rockpi4b-plus-ucm` package in the companion package repository sup
 
 On the physical board with the temporary routing fix and r1 loader, `alsaucm` found the profile and jack control. Enabling headphones set both DAC channels to 108 and connected both routes; disabling disconnected both. This test used silence, not the earlier audible test tones. The r2 card alias was checked in simulation.
 
+## Integrated microSD cold boot (b5561bc)
+
+The second 2 GiB board cold-booted r2 from microSD with the older eMMC system present. Both consoles reached login, the eight manifest hashes matched, modloop verification passed and only SD was mounted. The commented overlay template was read; this test did not request any overlays. The optional UCM profile also passed discovery, enable, silent playback and disable on the physical r2 Analog card. No headphone DAPM errors or deferred audio probes appeared.
+
+Without a [backup battery](https://docs.radxa.com/en/rock4/rock4ab-se/getting-started/interface-usage/rtc), the RTC retained UTC over a warm reboot but returned to 2013 after power removal. On a fresh diskless boot the early RTC driver and OpenRC use hardware time if it is at least as recent as image assembly; otherwise `swclock` starts from the embedded build time. This is not synchronization. Set the time or configure NTP before relying on certificate checks. Clock-skew warnings and MMC voltage-selection timeouts still appeared during this cold boot.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
 
-The packaged U-Boot r1 checks for `/boot/rockpi4.scr` on SD, then eMMC. Standard discovery is a fallback only if neither script is found. A saved U-Boot environment can override the defaults. The script calls `bootefi` with the standard EFI kernel, the initramfs and the explicit 4B+ Linux device tree. The 4A model in U-Boot is the bootloader's control tree; Linux should report `Radxa ROCK Pi 4B+`.
+U-Boot r1 and r2 check for `/boot/rockpi4.scr` on SD, then eMMC. Standard discovery is a fallback only if neither script is found. The script calls `bootefi` with the EFI kernel, initramfs and 4B+ Linux device tree. Older r1 loaders use a 4A control tree and can read saved settings. The r2 loader uses a 4B+ control tree and volatile environment and EFI variables. See [optional overlays](OVERLAYS.md).
 
 The aliases are fixed for this board: `mmcblk0` is eMMC and `mmcblk1` is SD. The script passes the selected repository via `alpine_repo=`. The image builder inserts a small helper into Alpine's diskless initramfs after discovery. It unmounts competing boot media and filters overlay candidates so the package repository, configuration and module loop stay together. Other devices remain available to Linux. Regenerating with bare `update-kernel` can omit this customization. Rebuild through this project.
 
