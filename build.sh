@@ -42,7 +42,7 @@ set -- /home/builder/.abuild/*.rsa.pub
 [ "$#" = 1 ] && [ -f "$1" ] || exit 1
 pub=$1
 # Fetch the matching release scripts, not the modified kernel source checkout.
-git clone -q --depth 1 --filter=blob:none --sparse --branch "v$ALPINE_VERSION" https://github.com/alpinelinux/aports.git aports
+git clone -q --depth 1 --filter=blob:none --sparse --branch "v$ALPINE_VERSION" https://gitlab.alpinelinux.org/alpine/aports.git aports
 git -C aports sparse-checkout set scripts
 printf '%s\n' kernel/drivers/dma/pl330.ko kernel/drivers/rtc/rtc-rk808.ko >/etc/mkinitfs/features.d/rockpi4.modules
 printf '%s\n' 'custom_files="lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd lib/firmware/brcm/BCM43430A1.hcd.zst"' >/etc/mkinitfs/mkinitfs.conf
