@@ -1,6 +1,6 @@
 # Loaded by mkimage via $HOME/.mkimage after the stock profiles.
 rockpi_boot_config() {
-    initfs_cmdline="modules=loop,squashfs,sd-mod,usb-storage,pl330 quiet"
+    initfs_cmdline="modules=loop,squashfs,sd-mod,usb-storage,pl330,rtc-rk808 quiet"
     kernel_cmdline="console=tty1 console=ttyS2,1500000n8"
     rockpi_dtb=boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb
 }
@@ -37,11 +37,21 @@ section_rockpi_loader() {
     build_section rockpi_loader "$ARCH"
 }
 
+install_rockpi_config() {
+    mkdir -p "${DESTDIR:?}/boot/overlays"
+    cat > "$DESTDIR/boot/rockpi4.txt" <<'EOF'
+# Optional: put trusted .dtbo files in /boot/overlays/ on this partition.
+# List stems only, in application order. Leave commented to disable.
+# overlays=first second
+# Missing or invalid requested overlays stop boot. No overlays are supplied.
+EOF
+}
+
 build_rockpi_loader() {
     apk fetch --root "$APKROOT" --stdout u-boot-rockpi4 | tar -C "$DESTDIR" -xz usr/share/u-boot
     mv "$DESTDIR/usr/share/u-boot" "$DESTDIR/u-boot"
     rmdir "$DESTDIR/usr/share" "$DESTDIR/usr"
-    mkdir -p "$DESTDIR/boot"
+    install_rockpi_config
     render_rockpi_boot /project/boot.cmd > "$WORKDIR/boot.cmd"
     mkimage -A arm64 -O linux -T script -C none -n rockpi4 -d "$WORKDIR/boot.cmd" "$DESTDIR/boot/rockpi4.scr"
     cp "$DESTDIR/boot/rockpi4.scr" "$DESTDIR/boot.scr"

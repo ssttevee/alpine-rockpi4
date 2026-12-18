@@ -39,7 +39,7 @@ if grep -q -- '--no-chown' aports/scripts/mkimage.sh; then
     patch -d aports -p1 < /project/patches/aports/0003-mkimage-drop-no-chown-for-apk3.patch
 fi
 cp /project/mkimg.rockpi4bplus.sh "$HOME/.mkimage/"
-printf '%s\n' kernel/drivers/dma/pl330.ko >/etc/mkinitfs/features.d/rockpi4.modules
+printf '%s\n' kernel/drivers/dma/pl330.ko kernel/drivers/rtc/rtc-rk808.ko >/etc/mkinitfs/features.d/rockpi4.modules
 printf '%s\n' 'custom_files="lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd lib/firmware/brcm/BCM43430A1.hcd.zst"' >/etc/mkinitfs/mkinitfs.conf
 (cd /project && sh test-profile.sh "$work/aports/scripts")
 sh /project/init-media.sh /usr/share/mkinitfs/initramfs-init "$work/rockpi-init"

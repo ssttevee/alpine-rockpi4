@@ -12,6 +12,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 render_rockpi_boot boot.cmd > "$tmp/boot.cmd"
 sh test-media.sh "$tmp/boot.cmd"
+sh test-overlays.sh "$tmp/boot.cmd"
+DESTDIR=$tmp/media
+install_rockpi_config
+[ -d "$DESTDIR/boot/overlays" ]
+[ -s "$DESTDIR/boot/rockpi4.txt" ]
+if grep -v '^#' "$DESTDIR/boot/rockpi4.txt"; then exit 1; fi
 
 # A changed profile must reach the script without expanding U-Boot variables.
 initfs_cmdline='modules=probe'

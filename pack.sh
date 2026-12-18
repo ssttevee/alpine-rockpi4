@@ -39,6 +39,8 @@ key=${pub##*/}
 cmp "$pub" "unpack/etc/apk/keys/$key"
 test -s "unpack/lib/modules/$release/modules.dep"
 test -s "unpack/lib/modules/$release/kernel/drivers/dma/pl330.ko"
+test -s "unpack/lib/modules/$release/kernel/drivers/rtc/rtc-rk808.ko"
+grep -Eq '^rockpi_clock [0-9]+ ' unpack/init
 test -s unpack/lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
 openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
 unsquashfs -l "media/$mod" > list
