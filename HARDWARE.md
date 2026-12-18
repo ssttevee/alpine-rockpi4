@@ -94,6 +94,21 @@ substituting `brcm,bcm43438-bt` for the upstream `brcm,bcm4345c5` in RAM
 did not fix the failure: after 180 seconds idle, HCI Reset (0x0c03) timed
 out again. Successful firmware download is not a Bluetooth readiness test.
 
+## Comparative kernel and Bluetooth tests
+
+A RAM-only network boot on the same board using Alpine 3.24's signed
+`linux-stable-7.1.5-r0`, an adapted initramfs and matching signed modloop
+passed the same eight-frame hash test for all five codecs, including H.265
+via `v4l2slh265dec`. The [6.19 RK3399 driver](https://github.com/torvalds/linux/blob/v6.19/drivers/media/platform/rockchip/rkvdec/rkvdec.c)
+includes HEVC; the 6.18.68 driver does not. This was not a production image:
+only HDMI audio registered and no Bluetooth controller appeared on this boot.
+The default kernel remains 6.18.68.
+
+With the stock device tree, three short Bluetooth activation cycles passed.
+Holding UART runtime power management on across a 185-second idle period
+still resulted in an HCI reset timeout. The same test passed once with the
+alternate compatible string. Neither change is a demonstrated fix.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
