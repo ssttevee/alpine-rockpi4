@@ -36,6 +36,33 @@ Bare `update-kernel` could not resolve `linux-rockpi4` from the stock repositori
 3. Follow [bundle verification](release/UPDATE-FORMAT.md#wire-format-and-verification) on independent storage. Verify the new kernel, initramfs, signed modloop, matching APK index and both scripts as one set. Do not copy the old package index over the new one. Review old image trust keys in the saved overlay; do not remove keys needed by the new image or cache.
 4. Compare `boot/rockpi4.txt` and `boot/overlays/` with the source. Preserve local changes separately and validate them against the new DTB before reapplying. Verify space for both versions plus FAT allocation overhead. Stop if `.old` or `.new` exists. Those directories may contain the only remaining recovery copy.
 
+### Stage an offline copy (same Alpine version only)
+
+On a Linux host with Python 3.11+, GNU mtools and private scratch space,
+use an **unmounted raw backup file**, not a device or the compressed release.
+Keep the original backup and its separately recorded digest on independent
+storage. Allow room for another raw image and twice the bundle size.
+
+```sh
+python3 -B release/apply_update.py old.img update.tar new.img \
+  --source-sha256 "$TRUSTED_SOURCE_SHA256" \
+  --bundle-sha256 "$TRUSTED_BUNDLE_SHA256"
+```
+
+The output must not exist. The helper verifies both input hashes, checks the
+bundle's member list and checksums, replaces the managed boot and package
+files in a private copy, and checks the resulting FAT contents and regions
+outside FAT before exposing `new.img`. It prints the new raw SHA-256. Treat
+both images as private: they may contain credentials and deleted data.
+
+It preserves `boot/rockpi4.txt`, `boot/overlays/`, the loader, cache, LBU
+archives and unrelated root files. It **replaces** the managed DTBs and APKs,
+so do not keep customizations at stock paths. Unknown retired DTBs are
+rejected. The helper does not authenticate signatures, check electrical
+compatibility of overlays, write devices, or test bootability. Use a separate
+card for acceptance. Roll back by using the original card or restoring the
+original backup, not by assuming a reverse kernel migration is supported.
+
 ### Why `setup-bootable -u` alone is insufficient
 
 Alpine's [removable media procedure](https://wiki.alpinelinux.org/wiki/Upgrading_Alpine) is the starting point, not a complete safe updater here. In `alpine-conf` 3.22.0-r0:
