@@ -3,6 +3,7 @@
 set -eu
 here=$(dirname "$0")
 awk -v helper="$here/select-media.sh" -v clock="$here/clock.sh" -v floor="$(date -u +%s)" '
+/^\trc_add firstboot default$/ { print "\trockpi_defaults=yes"; defaults++ }
 /^if rtc_exists \|\| \[ "\$\(uname -m\)" = "s390x" \]; then$/ {
     if (++clocks != 1 || floor !~ /^[0-9]+$/) exit 1
     if (getline <= 0 || $0 != "\trc_add hwclock boot") exit 1
@@ -26,6 +27,6 @@ awk -v helper="$here/select-media.sh" -v clock="$here/clock.sh" -v floor="$(date
 }
 NF {previous=$0}
 {print}
-END {if (count != 1 || clocks != 1 || !clocklines) exit 1}
+END {if (count != 1 || defaults != 1 || clocks != 1 || !clocklines) exit 1}
 ' "$1" > "$2"
 sh -n "$2"

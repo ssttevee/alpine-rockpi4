@@ -60,6 +60,22 @@ The release selects the Alpine container branch, aports tag, main/community bran
 
 Only use `build.sh` inside the disposable builder: it installs tools and modifies the container's build configuration. No host signing key or block device is needed. `mkimage` signs the diskless APK index and modloop with a fresh disposable key. This is not secure boot or a durable release signature. Keep the input public keys from a trusted source and verify the output checksum separately.
 
+## System time and the optional RTC battery
+
+Fresh diskless installs enable only `swclock`. An early boot check advances stale system time to at least the image build time; it does not synchronize the clock. Configure NTP or set UTC before relying on TLS. The RK808 RTC remains available for alarms and retains time on warm resets. A saved `apkovl` controls the boot services. If an older archive enables both, the boot process prefers `swclock` in RAM. Run `lbu commit` to save the correction.
+
+With a [backup battery](https://docs.radxa.com/en/rock4/rock4ab-se/getting-started/interface-usage/rtc) fitted and **after verifying the system time**, opt into `hwclock` on an LBU-configured system:
+
+```sh
+hwclock -w -u
+hwclock -r -u
+rc-update del swclock boot
+rc-update add hwclock boot
+lbu commit
+```
+
+To revert, remove `hwclock` from `boot`, add `swclock` to `boot`, then run `lbu commit` and reboot. A plain `update-kernel` does not reproduce this image's initramfs policy.
+
 ## Supervised SD → eMMC provisioning
 
 Use a pristine card written from this builder's **1 GiB** image. Do not add the installer to the FAT volume: that changes the digest. Compute `raw_sha` on the build host from the exact trusted artifact (`set -o pipefail; gzip -dc "$image" | sha256sum` in Bash). This is not the compressed `.sha256` sidecar. Transfer `install-emmc.sh` separately to RAM, e.g. `/tmp` via the bench console. It is not shipped on the image or invoked at boot.
