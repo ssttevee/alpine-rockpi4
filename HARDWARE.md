@@ -26,7 +26,7 @@ The r2 loader cold-booted from microSD with Maskrom held at power-on. U-Boot and
 
 A separate warm boot through the installed r1 loader used a temporary Linux device tree in RAM. Adding a `Headphones` widget routed to `HPOL` and `HPOR` resolved the missing-pin warning. With the upstream S/PDIF controller disabled, disabling both dangling digital audio nodes also cleared the deferred probe. Neither edit is part of the stock image.
 
-Headphone insertion changed the detection GPIO from low to high and ALSA reported `Headphones Jack` on. With both DAC mixer paths enabled, a listener confirmed left, right and combined output at a comfortable level using attenuated stereo test tones (48 kHz, signed 16-bit). Mixer settings were restored. This does not establish a safe volume for full-scale content, automatic mixer setup, jack removal, microphone capture or audible HDMI output.
+Headphone insertion changed the detection GPIO from low to high and ALSA reported `Headphones Jack` on. With both DAC mixer paths enabled, a listener confirmed left, right and combined output at a comfortable level using attenuated stereo test tones (48 kHz, signed 16-bit). Mixer settings were restored. On removal the GPIO returned low, ALSA reported `Headphones Jack` off, and the headphone endpoint disconnected without a DAPM warning. This does not establish a safe volume for full-scale content, automatic mixer setup, microphone capture or audible HDMI output.
 
 ## How boot media are selected
 
