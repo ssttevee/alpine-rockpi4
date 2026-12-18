@@ -37,6 +37,9 @@ for pkg in linux-rockpi4 rockpi4b-plus-firmware u-boot-rockpi4; do
 done
 export PACKAGER='Rocklab <image@rocklab.invalid>'
 apk --keys-dir /input/keys index --rewrite-arch aarch64 -o repo/aarch64/APKINDEX.tar.gz repo/aarch64/*.apk
+# Alpine 3.25 changed abuild's default to XDG_CONFIG_HOME. Pin the
+# disposable signing directory for abuild and update-kernel alike.
+export ABUILD_USERDIR=/home/builder/.abuild
 su builder -c 'abuild-keygen -anq && abuild-sign repo/aarch64/APKINDEX.tar.gz'
 set -- /home/builder/.abuild/*.rsa.pub
 [ "$#" = 1 ] && [ -f "$1" ] || exit 1
