@@ -6,20 +6,29 @@ An unofficial aarch64 image for the Radxa ROCK Pi 4B+ (RK3399/OP1). The same ima
 
 ## First boot
 
-1. Build the image below. In `output/`, run `sha256sum -c *.img.gz.sha256` for the compressed files. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
+1. Build the image below. In the directory containing the image, run `sha256sum -c *.img.gz.sha256`. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
 2. With power disconnected, insert the card and connect HDMI and a keyboard, or a suitable debug UART. Use normal USB-C power. No USB-A-to-A cable or Rockchip loader is needed for the SD procedure.
 3. If an existing eMMC installation takes precedence, hold **Maskrom** while applying power and release when the loader starts. Once the new bootloader is installed on eMMC it prefers trusted ROCK Pi SD media automatically. Remove untrusted cards before power-on.
 4. Log in locally as `root` with no password on a fresh image. Set a password before enabling remote access. Check `cat /etc/apk/repositories` and `cat /sys/block/loop*/loop/backing_file` before provisioning: both should point into `/media/mmcblk1p1` for SD. On eMMC alone expect `/media/mmcblk0p1`.
 
 ## Build
 
-On x86-64 Linux with Git, Bash, GNU tar and Docker, start with two sibling checkouts. The first build downloads sources and compiles the kernel, so allow substantial time and disk space. No ARM emulation or private signing key is required.
+Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulation or personal signing key is required. Until the pinned package revision is published, set `BOARD_REPO` to a clean local checkout as described in [RELEASE.md](RELEASE.md).
 
 ```bash
-git clone https://github.com/ssttevee/alpine-rockpi4.git
-git clone https://github.com/ssttevee/alpine-linux-packages.git
-git -C alpine-linux-packages checkout --detach 4b7eb1de478052b3c1852893919a24d1c15170bc
-cd alpine-rockpi4
+./build-release.sh --check                 # verify the default release and kernel locks
+./build-release.sh                         # LTS, 6.18.68
+./build-release.sh --kernel current 3.24.4 # optional 7.3.9 with RK3399 HEVC decoding
+```
+
+Choose one build. Both keep Alpine 3.24.4 userspace. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals.
+
+### Separate package and image builds
+
+For development with two local sibling checkouts, start in the image repository:
+
+```bash
+git -C ../alpine-linux-packages rev-parse HEAD # expected e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
@@ -32,7 +41,7 @@ board-input/
   aarch64/
     linux-rockpi4-6.18.68-r0.apk
     rockpi4b-plus-firmware-1.0.0-r1.apk
-    u-boot-rockpi4-2026.07-r1.apk
+    u-boot-rockpi4-2026.07-r2.apk
 ```
 
 ```sh
@@ -74,9 +83,9 @@ tar cf - install-emmc.sh test-install.py | docker run --rm -i --network none --c
 
 ## Architecture and tests
 
-`mkimg.rockpi4bplus.sh` selects `linux-rockpi4`, firmware and early PL330 DMA. U-Boot r1 prefers `/boot/rockpi4.scr` on SD, then eMMC. This is a trusted removable-media boot policy; remove untrusted cards. The script boots the unmodified EFI kernel with the external 4B+ DT via `bootefi`, without GRUB or extlinux. A root `boot.scr` copy supports standard script discovery. With an older eMMC bootloader, stop autoboot and run `bootmeth order script` then `bootflow scan -lb mmc1` to select SD explicitly. Do not save these settings. The BootROM still prefers a valid eMMC loader, so use the Maskrom button to test the SD loader itself.
+`mkimg.rockpi4bplus.sh` selects `linux-rockpi4`, firmware and early PL330 DMA. U-Boot r2 prefers `/boot/rockpi4.scr` on SD, then eMMC. This is a trusted removable-media boot policy; remove untrusted cards. The script boots the unmodified EFI kernel with the external 4B+ DT via `bootefi`, without GRUB or extlinux. A root `boot.scr` copy supports standard script discovery. With an older eMMC bootloader, stop autoboot and run `bootmeth order script` then `bootflow scan -lb mmc1` to select SD explicitly. Do not save these settings. The BootROM still prefers a valid eMMC loader, so use the Maskrom button to test the SD loader itself.
 
-The profile supplies the boot arguments and DTB path. It renders `boot.cmd` once for both script locations, leaving `${devnum}` for U-Boot to select the partition's `alpine_repo=` at runtime. The DT aliases fix mmc0=eMMC and mmc1=SD. Alpine normally locates overlays and modloops independently of that argument. `init-media.sh` inserts `select-media.sh` after diskless discovery in the builder's initramfs, removing competing media mounts and overlay candidates before package installation. Other devices remain accessible as block devices. This assumes the stock board DT, first FAT partition and stock mount paths; alternate media layouts or overlays changing those paths require separate testing. Regenerate with this builder, not a bare `update-kernel`, to retain the initramfs customization. The aports patch removes `--no-chown` for apk-tools 3 as root. Run `sh test-profile.sh /path/to/aports/scripts` to check configuration generation and both simulated MMC layouts.
+The profile supplies the boot arguments and DTB path. It renders `boot.cmd` once for both script locations, leaving `${devnum}` for U-Boot to select the partition's `alpine_repo=` at runtime. The DT aliases fix mmc0=eMMC and mmc1=SD. Alpine normally locates overlays and modloops independently of that argument. `init-media.sh` inserts `select-media.sh` after diskless discovery in the builder's initramfs, removing competing media mounts and overlay candidates before package installation. Other devices remain accessible as block devices. This assumes the stock board DT, first FAT partition and stock mount paths; alternate media layouts or overlays changing those paths require separate testing. Regenerate with this builder, not a bare `update-kernel`, to retain the initramfs customization. Alpine's unmodified `mkimage.sh` and `update-kernel` run as an unprivileged builder with a disposable signing home. Container root handles setup and final packing. Run `sh test-profile.sh /path/to/aports/scripts` to check configuration generation and both simulated MMC layouts.
 
 `pack.sh` checks the configuration, module and firmware inventory, modloop signature, release and boot paths. It writes the combined loader at sector 64, FAT32 at sector 32768 and compares critical files read back from the finished media. Output: `output/*.img.gz` and sidecar SHA-256. No installer overlay or automatic eMMC writes.
 
