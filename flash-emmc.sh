@@ -28,38 +28,43 @@ loader=${2:-$root/rk3399_loader_v1.27.126.bin}
 command -v rkdeveloptool >/dev/null 2>&1 || die "rkdeveloptool is not on PATH"
 [ -f "$image" ] || die "image not found: $image"
 [ -f "$loader" ] || die "loader not found: $loader"
-gzip -t "$image" || die "image gzip integrity check failed"
+umask 077
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rockpi-flash.XXXXXX")
+trap 'rm -rf "$tmpdir"' EXIT
+trap 'exit 1' HUP INT TERM
+staged=$tmpdir/image.gz
+raw=$tmpdir/image
+cat < "$image" > "$staged"
+gzip -t < "$staged" || die "image gzip integrity check failed"
 
 checksum=$image.sha256
 if [ -f "$checksum" ]; then
-    image_dir=$(CDPATH= cd -- "$(dirname -- "$image")" && pwd)
-    checksum_name=$(basename -- "$checksum")
+    # Read one digest, never follow filenames supplied by a sidecar.
+    expected=$(awk 'NR != 1 || length($1) != 64 || $1 ~ /[^[:xdigit:]]/ {exit 1}
+                    {print tolower($1)} END {if (NR != 1) exit 1}' < "$checksum") || die 'invalid checksum file'
     if command -v sha256sum >/dev/null 2>&1; then
-        (cd "$image_dir" && sha256sum -c "$checksum_name")
+        actual=$(sha256sum < "$staged") || die 'sha256sum failed'
     else
-        (cd "$image_dir" && shasum -a 256 -c "$checksum_name")
+        actual=$(shasum -a 256 < "$staged") || die 'shasum failed'
     fi
+    [ "${actual%% *}" = "$expected" ] || die "checksum mismatch: $image"
 else
     die "checksum file not found: $checksum"
 fi
 
 devices=$(rkdeveloptool ld) || die "could not list Rockchip devices (try sudo)"
 printf '%s\n' "$devices"
-maskrom_count=$(printf '%s\n' "$devices" | grep -c 'Maskrom' || true)
-[ "$maskrom_count" -eq 1 ] || die "expected exactly one device in Maskrom mode"
+printf '%s\n' "$devices" | awk 'NF {n++; if (/Maskrom/ && !/Loader/) ready++} END {exit !(n==1 && ready==1)}' ||
+    die "expected exactly one device in Maskrom mode"
 
 if [ "$assume_yes" -ne 1 ]; then
-    printf '%s' "Type FLASH to erase that device's eMMC and continue: "
+    printf '%s' "Type FLASH to overwrite the image-sized region of eMMC from sector zero: "
     read -r answer
     [ "$answer" = FLASH ] || die "cancelled"
 fi
 
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rockpi-flash.XXXXXX")
-trap 'rm -rf "$tmpdir"' EXIT INT TERM
-raw=$tmpdir/$(basename -- "${image%.gz}")
-
 printf '%s\n' "Decompressing $image..."
-gzip -dc "$image" > "$raw"
+gzip -dc < "$staged" > "$raw"
 
 printf '%s\n' "Loading temporary RK3399 USB helper..."
 rkdeveloptool db "$loader"
