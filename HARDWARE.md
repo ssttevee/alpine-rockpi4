@@ -20,6 +20,14 @@ On the second board, the unmodified Alpine 3.24.4 image built from [db67259](htt
 
 Both audio cards, the GPU, video devices, Wi-Fi and Bluetooth registered. A separate network boot using the same kernel and signed modloop with a network-enabled initramfs also passed a passive Wi-Fi scan and silent stereo PCM tests at 48 kHz. The S/PDIF deferred probe remains.
 
+## 6.18.68 bench tests: loader and headphone output
+
+The r2 loader cold-booted from microSD with Maskrom held at power-on. U-Boot and both SMBIOS names reported `Radxa ROCK Pi 4B+`. The previous environment CRC and EFI persistence warnings disappeared. Ethernet, Wi-Fi and Bluetooth addresses matched the same board under r1. A voltage-select timeout still appeared during EFI discovery; the affected controller was not identified. This was not an r2 eMMC boot.
+
+A separate warm boot through the installed r1 loader used a temporary Linux device tree in RAM. Adding a `Headphones` widget routed to `HPOL` and `HPOR` resolved the missing-pin warning. With the upstream S/PDIF controller disabled, disabling both dangling digital audio nodes also cleared the deferred probe. Neither edit is part of the stock image.
+
+Headphone insertion changed the detection GPIO from low to high and ALSA reported `Headphones Jack` on. With both DAC mixer paths enabled, a listener confirmed left, right and combined output at a comfortable level using attenuated stereo test tones (48 kHz, signed 16-bit). Mixer settings were restored. This does not establish a safe volume for full-scale content, automatic mixer setup, jack removal, microphone capture or audible HDMI output.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
