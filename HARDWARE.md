@@ -28,6 +28,14 @@ A separate warm boot through the installed r1 loader used a temporary Linux devi
 
 Headphone insertion changed the detection GPIO from low to high and ALSA reported `Headphones Jack` on. With both DAC mixer paths enabled, a listener confirmed left, right and combined output at a comfortable level using attenuated stereo test tones (48 kHz, signed 16-bit). Mixer settings were restored. On removal the GPIO returned low, ALSA reported `Headphones Jack` off, and the headphone endpoint disconnected without a DAPM warning. This does not establish a safe volume for full-scale content, automatic mixer setup, microphone capture or audible HDMI output.
 
+## Audio on current builds
+
+`audio-dtb.sh` now applies the tested headphone widget and routing to the image's copy of the Linux device tree, not the kernel APK. It disables the two digital audio endpoints only when their S/PDIF controller is explicitly disabled. An upstream tree that already supplies widgets or routing stops the build for review. Replacing the DTB directly from a kernel package bypasses this step.
+
+The optional `rockpi4b-plus-ucm` package in the companion package repository supplies the `HiFi` / `Headphones` profile. It is separate from the three image inputs. Install it with its trusted signing key and `alsa-ucm-conf` on the running system. A UCM client must select the device; direct `hw:` playback alone does not configure the mixer. Start at low volume.
+
+On the physical board with the temporary routing fix and r1 loader, `alsaucm` found the profile and jack control. Enabling headphones set both DAC channels to 108 and connected both routes; disabling disconnected both. This test used silence, not the earlier audible test tones. The r2 card alias was checked in simulation.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
