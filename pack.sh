@@ -2,13 +2,13 @@
 set -eu
 name=$1
 pub=$2
-. "$HOME/.mkimage/mkimg.rockpi4bplus.sh"
+. /project/mkimg.rockpi4bplus.sh
 rockpi_boot_config
 loader=u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin
 mod=boot/modloop-rockpi4
 init=boot/initramfs-rockpi4
 files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
-    boot/vmlinuz-rockpi4 $init $mod $rockpi_dtb $loader boot.scr boot/rockpi4.scr"
+    boot/vmlinuz-rockpi4 $init $mod $rockpi_dtb $loader boot.scr boot/rockpi4.scr boot/rockpi4.txt"
 for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
 set -- media/boot/config-*-rockpi4
 test "$#" = 1 && test -s "$1" || exit 1
