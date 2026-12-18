@@ -79,6 +79,21 @@ one 2 GiB board. They do not certify every peripheral or board revision.
 | USB/PCIe | Two 5 Gbit/s root hubs, only a 480 Mbit/s peripheral. No PCIe endpoint detected | Requires SuperSpeed storage and NVMe for throughput tests |
 | Header and audio | I²C7 overlay checked offline. HDMI sink advertises stereo PCM and analog capture is enumerated | No electrical GPIO/SPI/I²C/PWM test, microphone signal test or audible HDMI confirmation |
 
+### Radio retest from microSD
+
+On a later SD boot with the same isolated Raspberry Pi AP on channel 1,
+12-second TCP tests measured 22.7 Mbit/s out and 34.2 Mbit/s in at the
+receivers with default power saving, versus 17.4 and 32.5 Mbit/s with it
+disabled. Signal was about −60 dBm. The AP configuration, time and boot
+environment also differed from the channel 6 test, so the cause of the
+slow run is unresolved. No change to Wi-Fi defaults is needed for this result.
+
+Bluetooth reset also timed out on an SD boot before Wi-Fi association.
+Rebinding the controller allowed multiple short off/on cycles. Temporarily
+substituting `brcm,bcm43438-bt` for the upstream `brcm,bcm4345c5` in RAM
+did not fix the failure: after 180 seconds idle, HCI Reset (0x0c03) timed
+out again. Successful firmware download is not a Bluetooth readiness test.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
