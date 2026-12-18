@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from manifest import describe, digest
 URL = 'https://github.com/ssttevee/alpine-linux-packages.git'
-PIN = 'e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d'
+PIN = 'b2dfb3698e5765aef82219d12f2c6e912279f2ee'
 
 
 def git(directory, *args):
@@ -49,11 +49,15 @@ def resolve(board, version, track):
 
 def proposal(board, version, track):
     resolver = board / 'rockpi4/resolve.py'
+    api = runpy.run_path(str(resolver))
+    series = api['branch'](version)
+    if track == 'current' and series != '3.24':
+        raise ValueError('current is only available for Alpine 3.24; use the native lts track')
     stable = json.loads(sp.check_output(['python3', resolver, '--candidate', '--', version]))
-    files = {'alpine.lock.json': stable}
+    lock = api['STABLE'].get(series, Path(f'alpine-{series}.lock.json'))
+    files = {lock.name: stable}
     if track == 'current':
         # The pinned CLI only proposes stable. Reuse its signed query and validator.
-        api = runpy.run_path(str(resolver))
         edge = api['query'](stable['branch'], edge=True)
         records = [dict(name='alpine-release', arch=stable['arch'], **stable['alpine-release']), *edge]
         kernel = api['check'](version, records, None)['linux-lts']

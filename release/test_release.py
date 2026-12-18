@@ -11,7 +11,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = 'e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d'
+PIN = 'b2dfb3698e5765aef82219d12f2c6e912279f2ee'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -81,6 +81,19 @@ class Release(unittest.TestCase):
             self.assertEqual(info['board_commit'], PIN)
             self.assertEqual(info['compressed'], original['compressed'])
             subprocess.run(['sha256sum', '-c', name + '.img.gz.sha256'], cwd=out, check=True)
+
+    def test_325(self):
+        lock = 'alpine-3.25.lock.json'
+        expected = json.loads((BOARD / 'rockpi4' / lock).read_text())
+        for script, args in [('update-version.sh', []), ('build-release.sh', ['--check'])]:
+            result = invoke(*args, '3.25.1', script=script, KERNEL_TRACK='lts')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            if args:
+                self.assertEqual(data['resolution'], expected)
+            else:
+                self.assertEqual(data['proposal'], {lock: expected})
+            self.assertNotEqual(invoke(*args, '3.25.1', script=script, KERNEL_TRACK='current').returncode, 0)
 
     def test_propose(self):
         lock = BOARD / 'rockpi4/alpine.lock.json'

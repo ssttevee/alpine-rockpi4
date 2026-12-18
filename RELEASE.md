@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `b2dfb3698e5765aef82219d12f2c6e912279f2ee` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d
+git -C ../rockpi4-pinned checkout --detach b2dfb3698e5765aef82219d12f2c6e912279f2ee
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -13,7 +13,8 @@ export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```sh
 ./build-release.sh --check                     # resolve only; no compilation
 ./build-release.sh                             # build packages and assemble LTS
-./build-release.sh --kernel current 3.24.4     # alternative kernel, stable userspace
+./build-release.sh 3.25.1                   # Alpine 3.25's own linux-lts 7.3.9-r0
+./build-release.sh --kernel current 3.24.4     # optional override for 3.24 only
 ```
 
 `ALPINE_VERSION`, `KERNEL_TRACK` and `IMAGE_REVISION` provide defaults for positional version, `--kernel` and `--revision`. Otherwise the pinned `alpine.lock.json` chooses the version, track defaults to `lts` and image revision to `0`. Both tracks check the authenticated aarch64 stable main index; `current` also checks edge/main's `linux-lts` recipe against `current.lock.json`. Track labels describe these choices, not upstream maintenance guarantees. Index drift stops the build. These are moving repositories, not complete snapshots.

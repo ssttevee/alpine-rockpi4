@@ -30,7 +30,7 @@ Choose one build. Both keep Alpine 3.24.4 userspace. The wrapper builds from **c
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected e4bbe2d6c8c6013dbdac9d46cc61ce932a868c5d
+git -C ../alpine-linux-packages rev-parse HEAD # expected b2dfb3698e5765aef82219d12f2c6e912279f2ee
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
