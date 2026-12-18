@@ -2,12 +2,13 @@
 set -eu
 name=$1
 pub=$2
-dtb=boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb
+. "$HOME/.mkimage/mkimg.rockpi4bplus.sh"
+rockpi_boot_config
 loader=u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin
 mod=boot/modloop-rockpi4
 init=boot/initramfs-rockpi4
 files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
-    boot/vmlinuz-rockpi4 $init $mod $dtb $loader boot.scr boot/rockpi4.scr"
+    boot/vmlinuz-rockpi4 $init $mod $rockpi_dtb $loader boot.scr boot/rockpi4.scr"
 for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
 set -- media/boot/config-*-rockpi4
 test "$#" = 1 && test -s "$1" || exit 1
@@ -21,6 +22,7 @@ for opt in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION DRM_DISPLAY_DP
     grep -Fxq "CONFIG_$opt=y" "$1" || { echo "Missing $opt" >&2; exit 1; }
 done
 cmp media/boot.scr media/boot/rockpi4.scr
+grep -aFq " /$rockpi_dtb &&" media/boot.scr
 grep -aFq 'console=tty1 console=ttyS2,1500000n8 ' media/boot.scr
 grep -aFq 'baudrate=1500000' "media/$loader"
 grep -aFq '/boot/rockpi4.scr' "media/$loader"
@@ -68,7 +70,7 @@ for f in $files; do
 done
 pigz -n -9 -p 6 -c "$image" > "$name.img.gz"
 aports_commit=$(git -C aports rev-parse HEAD)
-python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" > "$name.manifest.json"
+python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" "$rockpi_dtb" > "$name.manifest.json"
 sha256sum "$name.img.gz" > "$name.img.gz.sha256"
 sha256sum "$name.img" > "$name.img.sha256"
 set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.manifest.json"

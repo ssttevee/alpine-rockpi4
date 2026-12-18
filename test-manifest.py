@@ -34,7 +34,6 @@ class Manifest(unittest.TestCase):
                          'media/boot/config-1-0-rockpi4', 'media/boot/modloop-rockpi4',
                          'media/boot/vmlinuz-rockpi4', 'media/boot/initramfs-rockpi4',
                          'media/apks/aarch64/APKINDEX.tar.gz', 'media/boot/rockpi4.scr',
-                         'media/boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb',
                          'media/u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin'):
                 p = root / file
                 p.parent.mkdir(parents=True, exist_ok=True)
@@ -42,10 +41,13 @@ class Manifest(unittest.TestCase):
             (root/'test.img').write_bytes(b'raw image')
             (root/'test.img.gz').write_bytes(gzip.compress(b'raw image'))
             command = [sys.executable, str(Path(__file__).with_name('manifest.py').resolve()),
-                       'test.img', '3.24.4', 'a'*40, 'b'*40]
+                       'test.img', '3.24.4', 'a'*40, 'b'*40, 'boot/probe.dtb']
+            (root/'media/boot/probe.dtb').write_bytes(b'profile DTB')
             r = subprocess.run(command, cwd=root, check=True, capture_output=True)
             data = json.loads(r.stdout)
             self.assertEqual(data['kernel_release'], '1-0-rockpi4')
+            self.assertEqual(data['boot_files']['boot/probe.dtb']['sha256'],
+                             hashlib.sha256(b'profile DTB').hexdigest())
             self.assertEqual(len(data['board_apks']), 3)
             self.assertEqual(data['image']['sha256'], hashlib.sha256(b'raw image').hexdigest())
             self.assertEqual(data['compressed']['bytes'], (root/'test.img.gz').stat().st_size)

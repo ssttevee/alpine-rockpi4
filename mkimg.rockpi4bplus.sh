@@ -1,4 +1,16 @@
 # Loaded by mkimage via $HOME/.mkimage after the stock profiles.
+rockpi_boot_config() {
+    initfs_cmdline="modules=loop,squashfs,sd-mod,usb-storage,pl330 quiet"
+    kernel_cmdline="console=tty1 console=ttyS2,1500000n8"
+    rockpi_dtb=boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb
+}
+
+render_rockpi_boot() {
+    # Substitute only build-time tokens; U-Boot expands ${devnum} etc. at boot.
+    sed -e "s|@DTB@|${rockpi_dtb:?}|" \
+        -e "s|@BOOTARGS@|${initfs_cmdline:?} ${kernel_cmdline:?}|" "$1"
+}
+
 profile_rockpi4bplus() {
     profile_base
     title="Radxa ROCK Pi 4B Plus"
@@ -8,8 +20,7 @@ profile_rockpi4bplus() {
     arch=aarch64
     kernel_flavors=rockpi4
     initfs_features="base mmc phy scsi squashfs usb rockpi4"
-    initfs_cmdline="modules=loop,squashfs,sd-mod,usb-storage,pl330 quiet"
-    kernel_cmdline="console=tty1 console=ttyS2,1500000n8"
+    rockpi_boot_config
     modloop_addons=rockpi4b-plus-firmware
     modloopfw="brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst
@@ -31,6 +42,7 @@ build_rockpi_loader() {
     mv "$DESTDIR/usr/share/u-boot" "$DESTDIR/u-boot"
     rmdir "$DESTDIR/usr/share" "$DESTDIR/usr"
     mkdir -p "$DESTDIR/boot"
-    mkimage -A arm64 -O linux -T script -C none -n rockpi4 -d /project/boot.cmd "$DESTDIR/boot/rockpi4.scr"
+    render_rockpi_boot /project/boot.cmd > "$WORKDIR/boot.cmd"
+    mkimage -A arm64 -O linux -T script -C none -n rockpi4 -d "$WORKDIR/boot.cmd" "$DESTDIR/boot/rockpi4.scr"
     cp "$DESTDIR/boot/rockpi4.scr" "$DESTDIR/boot.scr"
 }
