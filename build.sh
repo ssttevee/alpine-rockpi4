@@ -7,7 +7,7 @@ branch=v${ALPINE_VERSION%.*}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools u-boot-tools sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch python3
+apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools u-boot-tools dtc sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch python3
 # Only the mounted checkout can identify the source used by a remote daemon.
 IMAGE_SOURCE=unknown
 project_git() { git -c safe.directory=/project -C /project "$@"; }

@@ -51,6 +51,7 @@ done
 apk --no-network --keys-dir "$PWD/unpack/etc/apk/keys" --repositories-file /dev/null \
     --arch aarch64 -X "$PWD/media/apks" search -x alpine-release > version
 grep -F "alpine-release-$ALPINE_VERSION-r" version || { echo 'Release does not match live stable repository' >&2; exit 1; }
+sh /project/audio-dtb.sh "media/$rockpi_dtb"
 image=$PWD/$name.img
 start=32768
 truncate -s 1024M "$image"
