@@ -16,6 +16,8 @@ Two offline cold boots, one after `lbu commit`, verified Alpine 3.25.1 userspace
 
 Rollback was tested by restoring the original 3.24.4 FAT partition from a verified full-card backup while powered off. The next offline cold boot restored the original LBU archive hash, v3.24 repository, `tree` package and saved setting. The signed modloop verified. Both releases ran `7.3.9-0-rockpi4`, so `uname -r` alone could not establish rollback. This tests backup restoration, not a package downgrade.
 
+Restoring the saved 3.25.1 partition completed the round trip. The board cold-booted offline with the post-commit LBU hash, all eight release hashes, verified modloop, v3.25 repository and cached `tree` package intact. The 3.24.4 rollback boot had added `cache/installed`; compare changed files before overwriting a card rather than assuming its raw hash stays constant across boots.
+
 ## Regular updates
 
 Verify UTC first (`date -u`), especially without a battery. The build timestamp is only a lower bound. Synchronize the clock before using HTTPS; do not disable TLS checks. Confirm `/etc/apk/repositories` has the selected local boot repository and the intended stable Alpine mirror, not edge. Confirm `/etc/lbu/lbu.conf` and `readlink /etc/apk/cache` refer to your persistence medium. A fresh installation needs LBU and an APK cache configured first; see [Alpine local backup](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
