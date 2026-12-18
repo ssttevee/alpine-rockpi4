@@ -1,0 +1,37 @@
+# ROCK Pi 4B+ hardware and boot notes
+
+The reference test used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Alpine 3.24.4 with `6.18.44-0-rockpi4` booted on both. This is a record of those tests, not a guarantee for other RAM sizes, radio variants or later kernels.
+
+| Subsystem | Evidence | Still unverified or limited |
+| --- | --- | --- |
+| microSD and eMMC | Cold boot on both; eMMC HS400 Enhanced Strobe; SD priority with both installed | Unrelated SPI firmware may take precedence |
+| CPU and sensors | Six cores online, two frequency policies, CPU and GPU temperatures reported | Extended thermal and suspend testing |
+| Ethernet | Gigabit link, DHCP, TFTP and HTTP transfers | Sustained throughput |
+| HDMI and serial | Login consoles, U-Boot interaction | HDMI modes beyond the test display |
+| Wi-Fi and Bluetooth | Passive Wi-Fi scan; controller patched to build 1049 | Association, pairing, sustained traffic |
+| Analog and HDMI audio | Both ALSA cards accepted 48 kHz stereo silence | Audible playback, microphone and jack sensing. Headphone DAPM warning remains. S/PDIF controller disabled in upstream DT; `sound-dit` defers. |
+| Mali, RGA and video codecs | Panfrost render node, RGA, RKVDEC and Hantro device nodes | Actual rendering, decode and encode workloads |
+| USB | Keyboard, mouse and storage enumeration | SuperSpeed throughput and Linux gadget mode |
+| PCIe, MIPI and expansion buses | No acceptance claim | Test with real NVMe, cameras, panels and peripherals |
+
+## How boot media are selected
+
+The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
+
+The packaged U-Boot r1 checks for `/boot/rockpi4.scr` on SD, then eMMC. Standard discovery is a fallback only if neither script is found. A saved U-Boot environment can override the defaults. The script calls `bootefi` with the standard EFI kernel, the initramfs and the explicit 4B+ Linux device tree. The 4A model in U-Boot is the bootloader's control tree; Linux should report `Radxa ROCK Pi 4B+`.
+
+The aliases are fixed for this board: `mmcblk0` is eMMC and `mmcblk1` is SD. The script passes the selected repository via `alpine_repo=`. The image builder inserts a small helper into Alpine's diskless initramfs after discovery. It unmounts competing boot media and filters overlay candidates so the package repository, configuration and module loop stay together. Other devices remain available to Linux. Regenerating with bare `update-kernel` can omit this customization. Rebuild through this project.
+
+To diagnose selection, compare all of these, not just the kernel version:
+
+```sh
+uname -r
+cat /proc/cmdline /etc/apk/repositories
+cat /sys/block/loop*/loop/backing_file
+mount | grep mmc
+cat /proc/asound/cards
+```
+
+With the older U-Boot 2026.07 tested here, interrupt autoboot, run `bootmeth order script` then `bootflow scan -lb mmc1` to try the card explicitly. Do not save temporary settings. Missing drivers or an untrusted APK index are not reasons to disable signature checks.
+
+See [HISTORY.md](HISTORY.md) for the earlier experimental design and debugging notes. Its build and boot instructions are historical.

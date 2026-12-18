@@ -1,16 +1,36 @@
 # Diskless Alpine for Radxa ROCK Pi 4B+
 
-This image uses Alpine's release scripts and stock userland. It consumes three separately built, trusted APKs instead of compiling Linux, U-Boot or TF-A during assembly. The source recipes are in `alpine-linux-packages/rockpi4/`. This is a development build: do not distribute the Ampak firmware without verifying its license.
+An unofficial aarch64 image for the Radxa ROCK Pi 4B+ (RK3399/OP1). The same image boots from microSD or the onboard eMMC. Alpine runs from RAM; changes disappear at reboot unless you configure persistence with [Alpine's diskless tools](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
+
+**Source preview.** No prebuilt image is required. The image builder uses Alpine's release tools and three [board packages](https://github.com/ssttevee/alpine-linux-packages/tree/master/rockpi4). See [hardware coverage and known limitations](HARDWARE.md) for what was tested on two 2 GiB / 32 GB boards. Other ROCK Pi variants are not validated.
+
+## First boot
+
+1. Build the image below. In `output/`, run `sha256sum -c *.img.gz.sha256` for the compressed files. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
+2. With power disconnected, insert the card and connect HDMI and a keyboard, or a suitable debug UART. Use normal USB-C power. No USB-A-to-A cable or Rockchip loader is needed for the SD procedure.
+3. If an existing eMMC installation takes precedence, hold **Maskrom** while applying power and release when the loader starts. Once the new bootloader is installed on eMMC it prefers trusted ROCK Pi SD media automatically. Remove untrusted cards before power-on.
+4. Log in locally as `root` with no password on a fresh image. Set a password before enabling remote access. Check `cat /etc/apk/repositories` and `cat /sys/block/loop*/loop/backing_file` before provisioning: both should point into `/media/mmcblk1p1` for SD. On eMMC alone expect `/media/mmcblk0p1`.
 
 ## Build
 
-Use Docker or set `ENGINE=podman`. Run from a trusted checkout with a fresh `output/` directory. Stage exactly one version of each package under `board-input/` (ignored by Git):
+On x86-64 Linux with Git, Bash, GNU tar and Docker, start with two sibling checkouts. The first build downloads sources and compiles the kernel, so allow substantial time and disk space. No ARM emulation or private signing key is required.
+
+```bash
+git clone https://github.com/ssttevee/alpine-rockpi4.git
+git clone https://github.com/ssttevee/alpine-linux-packages.git
+git -C alpine-linux-packages checkout --detach 4b7eb1de478052b3c1852893919a24d1c15170bc
+cd alpine-rockpi4
+bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
+./run-in-container.sh
+```
+
+For subsequent image-only builds, reuse `board-input/` (ignored by Git). Use an empty `output/` directory to avoid overwriting an earlier build. The image step accepts `ENGINE=podman` as an alternative to Docker. Supply exactly one version of each board package:
 
 ```text
 board-input/
   keys/                        # trusted APK signer public keys only, original names
   aarch64/
-    linux-rockpi4-6.18.44-r0.apk
+    linux-rockpi4-6.18.68-r0.apk
     rockpi4b-plus-firmware-1.0.0-r1.apk
     u-boot-rockpi4-2026.07-r1.apk
 ```
@@ -21,13 +41,13 @@ board-input/
 ALPINE_VERSION=3.24.4 ./run-in-container.sh
 ```
 
-The release selects the Alpine container branch, aports tag, main/community branch and image name. The mirrors roll forward; the build rejects a different `alpine-release` version rather than mislabeling the media. This is not a historical package snapshot. New branches need compatible board APKs; the kernel is independently versioned. `BOARD_INPUT` and `HOST_PROJECT` override absolute paths **on the Docker daemon host**. For CharlesNAS:
+The release selects the Alpine container branch, aports tag, main/community branch and image name. The mirrors roll forward; the build rejects a different `alpine-release` version rather than mislabeling the media. This is not a historical package snapshot. New branches need compatible board APKs; the kernel is independently versioned. `BOARD_INPUT` and `HOST_PROJECT` override absolute paths **on the Docker daemon host**. The project path must contain the same checkout and an existing `output/` directory on that host.
 
-```sh
-HOST_PROJECT=/mnt/user/appdata/hermes-agent/projects/rockpi4-image \
-BOARD_INPUT=/mnt/user/appdata/hermes-agent/projects/rocklab/sd-input \
-./run-in-container.sh
-```
+### Build outputs
+
+- `.img.gz` and `.img.gz.sha256`: bootable disk image and its compressed download checksum.
+- `.img.sha256`: checksum of the uncompressed 1 GiB image. Use this digest for the installer, not the download checksum.
+- `.manifest.json`: image sizes and SHA-256 values, Alpine version, aports revision, kernel release, board package and boot file hashes. `image_source` identifies the mounted Git checkout (`-dirty` for local edits, `unknown` when unavailable). These records are not signatures. Keep them together: rebuilding the same version can produce different bytes.
 
 Only use `build.sh` inside the disposable builder: it installs tools and modifies the container's build configuration. No host signing key or block device is needed. `mkimage` signs the diskless APK index and modloop with a fresh disposable key. This is not secure boot or a durable release signature. Keep the input public keys from a trusted source and verify the output checksum separately.
 
@@ -42,7 +62,9 @@ sh /tmp/install-emmc.sh "$raw_sha"                       # check only
 sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid"  # destructive
 ```
 
-The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area, not the entire chip. Existing data can become inaccessible. This is a supervised tool for the stock, single-user diskless environment: never hot-swap media or start other storage tasks. Wait for `READBACK VERIFIED` before shutdown. On errors keep the SD inserted, inspect the failure, and do not automatically retry. After power-off remove SD to test eMMC by itself.
+The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area. Existing data can become inaccessible. **This is not a secure erase.** If preflight identifies a valid GPT, the ordinary write refuses. Only if you also intend to erase the backup GPT at the end of the chip, use `sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid" --clear-backup-gpt` instead. Only paired, validated GPTs with 512-byte sectors and 128 entries of 128 bytes are supported. The additional 33 sectors are cleared after image readback. Stop on unsupported or ambiguous layouts. The integrated GPT cleanup has been tested on simulated media; the second physical board used a separate cleanup step.
+
+This is a supervised tool for the stock, single-user diskless environment: never hot-swap media or start other storage tasks. Wait for `READBACK VERIFIED` before shutdown. On errors keep the SD inserted, inspect the failure, and do not automatically retry. After power-off remove SD to test eMMC by itself.
 
 Offline tests use ordinary files and simulated sysfs in a disposable container, not actual block devices:
 
@@ -59,3 +81,7 @@ The DT aliases fix mmc0=eMMC and mmc1=SD. `boot.cmd` passes the selected partiti
 `pack.sh` checks the configuration, module and firmware inventory, modloop signature, release and boot paths. It writes the combined loader at sector 64, FAT32 at sector 32768 and compares critical files read back from the finished media. Output: `output/*.img.gz` and sidecar SHA-256. No installer overlay or automatic eMMC writes. U-Boot console: 1500000 8N1; Linux: 115200 8N1.
 
 Test on removable media first. Existing eMMC U-Boot can load an SD operating system without testing the new SD bootloader. Confirm the early banner, selected DT, kernel, APK repository, loop backing file and audio devices independently. `flash-emmc.sh` is destructive recovery tooling only; use an explicit image and verified loader. It overwrites the image-sized region, not the entire chip. See [HISTORY.md](HISTORY.md) for earlier hardware investigation.
+
+## Licensing
+
+The original build tools and documentation are [MIT licensed](LICENSE). Upstream patches and third-party components retain their respective terms. This source project does not include the firmware binaries. The build fetches the Ampak Bluetooth patch from [Radxa](https://github.com/radxa/rkwifibt/tree/b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08/firmware/broadcom/AP6212A1/bt). Redistribution rights for that specific binary have not been established. Do not redistribute assembled images or firmware packages without resolving those terms and meeting the source and notice obligations of the included components.
