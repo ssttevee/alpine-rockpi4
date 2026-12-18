@@ -42,6 +42,26 @@ The second 2 GiB board cold-booted r2 from microSD with the older eMMC system pr
 
 Without a [backup battery](https://docs.radxa.com/en/rock4/rock4ab-se/getting-started/interface-usage/rtc), the RTC retained UTC over a warm reboot but returned to 2013 after power removal. On a fresh diskless boot the early RTC driver and OpenRC use hardware time if it is at least as recent as image assembly; otherwise `swclock` starts from the embedded build time. This is not synchronization. Set the time or configure NTP before relying on certificate checks. Clock-skew warnings and MMC voltage-selection timeouts still appeared during this cold boot.
 
+## Ordered overlays on hardware
+
+With the existing r1 eMMC loader selecting the microSD system, the card's
+`overlays=marker replace` configuration applied both test fixtures in order.
+Linux exposed `second` at `/proc/device-tree/rockpi4-overlay-test/marker`.
+Restoring the original configuration and removing both fixtures eliminated
+the node on the next cold boot. Both boots used only the SD repository and
+modloop. This tests overlay loading, not external pin routing. The card was
+no longer byte-identical to the original installer image after the test.
+
+## Hardware workloads
+
+With kernel 6.18.68 and temporary tools in RAM, Panfrost reported Mali-T860
+MC4 (OpenGL ES 3.1) and passed pixel checks on 120 offscreen 1024×1024
+frames. Rockchip RGA copied 120 verified 640×480 RGB565 frames. Hantro
+encoded 120 changing 640×480 YUYV frames to JPEG; software decoding checked
+each output. This does not test hardware H.264 or H.265 decoding. A single
+10-second TCP stream measured 940 Mbit/s outbound and 883 Mbit/s inbound
+at the receiving endpoints on the test LAN.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.

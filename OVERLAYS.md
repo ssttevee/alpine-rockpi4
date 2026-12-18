@@ -2,7 +2,7 @@
 
 On partition 1 of the **selected boot medium**, edit `/boot/rockpi4.txt`.
 The image supplies a commented template and no active overlays. Removing the
-file or leaving it commented uses the stock Linux DTB, console arguments,
+file or leaving it commented uses the image's base DTB, console arguments,
 initramfs and repository. No U-Boot script rebuild or `saveenv` is needed.
 
 For example, if you supply `/boot/overlays/first.dtbo` and
@@ -30,6 +30,13 @@ signed. A valid overlay can still alter boot-critical nodes, aliases, clocks,
 regulators or pins. Do not change storage aliases or enable unverified pins.
 Successful application is not proof of electrical safety, driver support or
 compatibility across kernel updates. This is unrelated to Alpine's apkovl.
+
+## Installation cards
+
+Editing the FAT partition changes the raw image hash. Even after restoring
+the original text and deleting test overlays, filesystem metadata can differ.
+Use a freshly written, verified image for `install-emmc.sh`; never substitute
+the modified card's hash for the trusted build checksum.
 
 ## Limits and offline checks
 
