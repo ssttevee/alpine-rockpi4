@@ -14,6 +14,12 @@ The reference test used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMM
 | USB | Keyboard, mouse and storage enumeration | SuperSpeed throughput and Linux gadget mode |
 | PCIe, MIPI and expansion buses | No acceptance claim | Test with real NVMe, cameras, panels and peripherals |
 
+## Kernel refresh: 6.18.68
+
+On the second board, the unmodified Alpine 3.24.4 image built from [db67259](https://github.com/ssttevee/alpine-rockpi4/commit/db6725935803b93987c54aa1e662f4d72556030f) with `6.18.68-0-rockpi4` reached both login consoles on cold power-on. The installed eMMC U-Boot r1 selected microSD automatically, with the older 6.18.44 system still on eMMC. Only SD was mounted. Its APK repository and signed modloop were used, and all eight boot files matched the build manifest. This was not a standalone eMMC test of 6.18.68.
+
+Both audio cards, the GPU, video devices, Wi-Fi and Bluetooth registered. A separate network boot using the same kernel and signed modloop with a network-enabled initramfs also passed a passive Wi-Fi scan and silent stereo PCM tests at 48 kHz. The S/PDIF deferred probe remains.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
