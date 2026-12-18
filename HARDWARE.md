@@ -109,6 +109,18 @@ Holding UART runtime power management on across a 185-second idle period
 still resulted in an HCI reset timeout. The same test passed once with the
 alternate compatible string. Neither change is a demonstrated fix.
 
+## Board-specific 7.3.9 trial
+
+With the same 18 configuration inputs and all 31 effective requirements, the
+7.3.9 board flavor booted via EFI over the network on Alpine 3.24.4 with a
+network-enabled initramfs and verified modloop. On that same boot, all five
+hardware decoders (including HEVC) passed the frame hash tests, analog and
+HDMI accepted silent 48 kHz stereo, and Panfrost, RGA and Hantro JPEG passed
+their workloads. Bluetooth activated initially but HCI Reset timed out after
+180 seconds idle. The kernel remained untainted. No board-specific kernel
+source patch was added. This test does not establish audible output, pairing,
+deep resume or standalone 7.3.9 media boot.
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
