@@ -1,3 +1,4 @@
+.fuse_hidden*
 board-input/
 .cache
 alpine-uboot-*

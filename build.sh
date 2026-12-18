@@ -7,7 +7,15 @@ branch=v${ALPINE_VERSION%.*}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools u-boot-tools sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch
+apk add -q --no-cache abuild alpine-conf mkinitfs squashfs-tools mtools u-boot-tools sfdisk util-linux-misc pigz git cpio zstd kmod openssl coreutils tar patch python3
+# Only the mounted checkout can identify the source used by a remote daemon.
+IMAGE_SOURCE=unknown
+project_git() { git -c safe.directory=/project -C /project "$@"; }
+if [ -d /project/.git ] && revision=$(project_git rev-parse --verify HEAD) &&
+    state=$(project_git status --porcelain --untracked-files=normal); then
+    IMAGE_SOURCE=$revision${state:+-dirty}
+fi
+export IMAGE_SOURCE
 mkdir -p repo/aarch64 "$HOME/.mkimage" media
 cp /input/keys/*.rsa.pub /usr/share/apk/keys/aarch64/
 # Only trust the input keys in the target staging root, not the host tools.

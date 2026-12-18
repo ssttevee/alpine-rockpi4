@@ -1,0 +1,58 @@
+import gzip
+import os
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+class Manifest(unittest.TestCase):
+    def test_launcher_does_not_claim_remote_source(self):
+        wrapper = Path(__file__).with_name('run-in-container.sh').resolve()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'run-in-container.sh').write_bytes(wrapper.read_bytes())
+            for args in (['init', '-q'], ['add', 'run-in-container.sh'],
+                         ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid',
+                          'commit', '-qm', 'launcher']):
+                subprocess.run(['git', *args], cwd=root, check=True)
+            result = subprocess.run(['sh', 'run-in-container.sh'], cwd=root,
+                                    env={**os.environ, 'ENGINE': 'echo', 'HOST_PROJECT': '/other/checkout'},
+                                    capture_output=True, text=True, check=True)
+            self.assertIn('/other/checkout:/project:ro', result.stdout)
+            self.assertNotIn('IMAGE_SOURCE=', result.stdout)
+
+    def test_inputs_and_hashes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for file in ('repo/aarch64/linux-rockpi4-1-r0.apk',
+                         'repo/aarch64/rockpi4b-plus-firmware-1-r1.apk',
+                         'repo/aarch64/u-boot-rockpi4-1-r1.apk',
+                         'media/boot/config-1-0-rockpi4', 'media/boot/modloop-rockpi4',
+                         'media/boot/vmlinuz-rockpi4', 'media/boot/initramfs-rockpi4',
+                         'media/apks/aarch64/APKINDEX.tar.gz', 'media/boot/rockpi4.scr',
+                         'media/boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb',
+                         'media/u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin'):
+                p = root / file
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(file)
+            (root/'test.img').write_bytes(b'raw image')
+            (root/'test.img.gz').write_bytes(gzip.compress(b'raw image'))
+            command = [sys.executable, str(Path(__file__).with_name('manifest.py').resolve()),
+                       'test.img', '3.24.4', 'a'*40, 'b'*40]
+            r = subprocess.run(command, cwd=root, check=True, capture_output=True)
+            data = json.loads(r.stdout)
+            self.assertEqual(data['kernel_release'], '1-0-rockpi4')
+            self.assertEqual(len(data['board_apks']), 3)
+            self.assertEqual(data['image']['sha256'], hashlib.sha256(b'raw image').hexdigest())
+            self.assertEqual(data['compressed']['bytes'], (root/'test.img.gz').stat().st_size)
+            self.assertEqual(data['aports_commit'], 'a'*40)
+            self.assertEqual(data['image_source'], 'b'*40)
+            (root/'test.img.gz').write_bytes(gzip.compress(b'different'))
+            self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+
+if __name__ == '__main__':
+    unittest.main()

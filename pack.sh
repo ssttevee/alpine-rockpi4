@@ -65,8 +65,11 @@ for f in $files; do
     cmp "media/$f" checkfile
 done
 pigz -n -9 -p 6 -c "$image" > "$name.img.gz"
-gzip -t "$name.img.gz"
+aports_commit=$(git -C aports rev-parse HEAD)
+python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" > "$name.manifest.json"
 sha256sum "$name.img.gz" > "$name.img.gz.sha256"
-chown "$OUTPUT_OWNER" "$name.img.gz" "$name.img.gz.sha256"
-mv "$name.img.gz" "$name.img.gz.sha256" /output/
+sha256sum "$name.img" > "$name.img.sha256"
+set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.manifest.json"
+chown "$OUTPUT_OWNER" "$@"
+mv "$@" /output/
 (cd /output && sha256sum -c "$name.img.gz.sha256")
