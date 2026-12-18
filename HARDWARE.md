@@ -62,6 +62,23 @@ each output. This does not test hardware H.264 or H.265 decoding. A single
 10-second TCP stream measured 940 Mbit/s outbound and 883 Mbit/s inbound
 at the receiving endpoints on the test LAN.
 
+## Extended hardware matrix (Alpine 3.24.4, 6.18.68)
+
+These additional tests used a network-enabled initramfs and RAM-only tools on
+one 2 GiB board. They do not certify every peripheral or board revision.
+
+| Test | Observation | Limit |
+| --- | --- | --- |
+| Hardware decode | Explicit GStreamer V4L2 stateless H.264, VP9, MPEG-2 and VP8 decoders each produced eight 320×256 frames matching reference hashes | No hardware HEVC decoder exposed; no high-resolution performance claim |
+| CPU cooling | Both clusters reached 1.512/2.016 GHz, then throttled. The test stopped at 80 °C after 51 samples and cooled to 55.6 °C after 30 s | Not a sustained-load pass; check cooling before longer runs |
+| GPU scaling | 200 → 800 → 200 MHz with Panfrost and 600 verified frames | Offscreen workload only |
+| Wi-Fi | Isolated WPA2-PSK/CCMP AP, channel 6, TCP 1.31 Mbit/s out and 0.61 Mbit/s in | Poor throughput; disabling power save did not resolve it. Retest against a second AP |
+| Bluetooth | HCI reset timed out after long uptime. Rebinding the UART driver restored the controller and passive BLE scans detected six devices | First activation unreliable; no pairing claim |
+| RTC wake | Awake alarm IRQ and suspend-to-idle wake passed with the same boot ID and working Ethernet afterward | Deep suspend did not return on the alarm. A power cycle was required; avoid unattended deep sleep |
+| Watchdog | DesignWare watchdog registered, inactive | No reset test |
+| USB/PCIe | Two 5 Gbit/s root hubs, only a 480 Mbit/s peripheral. No PCIe endpoint detected | Requires SuperSpeed storage and NVMe for throughput tests |
+| Header and audio | I²C7 overlay checked offline. HDMI sink advertises stereo PCM and analog capture is enumerated | No electrical GPIO/SPI/I²C/PWM test, microphone signal test or audible HDMI confirmation |
+
 ## How boot media are selected
 
 The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
