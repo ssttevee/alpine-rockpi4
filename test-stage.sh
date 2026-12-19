@@ -28,12 +28,4 @@ else
 fi
 grep -F "$expected" "$t/log" || { cat "$t/log"; exit 1; }
 test ! -e "$t/shadow-used"
-# A bare cpio dependency also accepts the unversioned virtual provider.
-srcdir=$t
-. ./tools/APKBUILD
-set -- $depends
-case " $* " in
-    *' cpio>=2.15 '*) ;;
-    *) echo 'missing versioned GNU cpio dependency' >&2; exit 1;;
-esac
 test ! -e "$t/new"

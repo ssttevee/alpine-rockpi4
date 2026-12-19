@@ -24,7 +24,7 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 ./build-release.sh --kernel current 3.24.4 # optional 7.3.9 with RK3399 HEVC decoding
 ```
 
-Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals, and [optional tools](tools/README.md) for inventory and staging.
+Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals. The optional `rockpi-config` menu is built separately from `rockpi4/rockpi4-tools` in the companion package checkout. It is neither installed nor required by the image.
 
 ### Separate package and image builds
 
