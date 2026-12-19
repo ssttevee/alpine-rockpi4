@@ -62,6 +62,7 @@ class Stage(unittest.TestCase):
         self.source, self.bundle, self.output = (root / n for n in ('old.img', 'update.tar', 'new.img'))
         self.fat = f'{self.source}@@{OFFSET}'
         sectors = 131072
+        self.boot_end = OFFSET + sectors * 512
         mbr = bytearray(512)
         mbr[446], mbr[450], mbr[510:] = 128, 12, b'\x55\xaa'
         mbr[454:458] = (32768).to_bytes(4, 'little')
@@ -90,7 +91,53 @@ class Stage(unittest.TestCase):
                                self.source, self.bundle, self.output, '--source-sha256', source_hash or digest(self.source),
                                '--bundle-sha256', bundle_hash or digest(self.bundle)], capture_output=True, text=True)
 
+    def add_p2(self):
+        with self.source.open('r+b') as f:
+            f.seek(466)
+            f.write(b'\x83')
+            f.seek(470)
+            f.write((self.boot_end // 512).to_bytes(4, 'little'))
+            f.write((8192).to_bytes(4, 'little'))
+            f.seek(self.boot_end + 1024 + 56)
+            f.write(b'\x53\xef')
+            f.seek(self.boot_end + 8192 * 512 - 4)
+            f.write(b'tail')
+
+    def test_stage_two_partitions(self):
+        self.add_p2()
+        self.check_stage()
+
+    def test_invalid_partitions(self):
+        import apply_update
+        self.add_p2()
+        start = self.boot_end // 512
+        for label, offset, data in [
+                ('active', 462, b'\x80'), ('wrong type', 466, b'\x82'),
+                ('protective MBR', 450, b'\xee'), ('hybrid', 466, b'\xee'),
+                ('third', 482, b'\x83'), ('fourth', 498, b'\x83'),
+                ('overlap', 470, (start - 1).to_bytes(4, 'little') + (8193).to_bytes(4, 'little')),
+                ('gap', 470, (start + 1).to_bytes(4, 'little') + (8191).to_bytes(4, 'little')),
+                ('short', 474, (8191).to_bytes(4, 'little')),
+                ('overrun', 474, (8193).to_bytes(4, 'little')),
+                ('bad magic', self.boot_end + 1024 + 56, b'\x00\x00'),
+                ('primary GPT', 512, b'EFI PART'), ('backup GPT', -512, b'EFI PART')]:
+            with self.subTest(label=label), self.source.open('r+b') as f:
+                pos = f.seek(offset, 2 if offset < 0 else 0)
+                original = f.read(len(data))
+                f.seek(pos)
+                f.write(data)
+                f.flush()
+                try:
+                    with self.assertRaisesRegex(ValueError, 'partition'):
+                        apply_update.boundaries(self.source)
+                finally:
+                    f.seek(pos)
+                    f.write(original)
+
     def test_stage(self):
+        self.check_stage()
+
+    def check_stage(self):
         before = digest(self.source)
         result = self.stage(before)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -98,8 +145,8 @@ class Stage(unittest.TestCase):
         self.assertEqual(before, digest(self.source))
         with self.output.open('rb') as out, self.source.open('rb') as old:
             self.assertEqual(out.read(OFFSET), old.read(OFFSET))
-            out.seek(-512, 2)
-            old.seek(-512, 2)
+            out.seek(self.boot_end)
+            old.seek(self.boot_end)
             self.assertEqual(out.read(), old.read())
         fat = f'{self.output}@@{OFFSET}'
         for n, data in (self.new | self.keep).items():
@@ -176,6 +223,22 @@ class Stage(unittest.TestCase):
         result = self.stage()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.output.stat().st_mode & 0o077, 0)
+
+    def test_corrupt_p2_readback(self):
+        import apply_update
+        from unittest.mock import patch
+        self.add_p2()
+        real = apply_update.inspect
+
+        def corrupt(work):
+            with (work / 'disk.img').open('r+b') as f:
+                f.seek(self.boot_end + 4096)
+                f.write(b'damaged')
+            return real(work)
+
+        with patch.object(apply_update, 'inspect', corrupt), self.assertRaisesRegex(ValueError, 'verification'):
+            apply_update.apply(self.source, self.bundle, self.output, digest(self.source), digest(self.bundle))
+        self.assertFalse(self.output.exists())
 
     def test_corrupt_readback(self):
         import apply_update

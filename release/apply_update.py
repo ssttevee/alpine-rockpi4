@@ -58,11 +58,25 @@ def boundaries(path):
         end = OFFSET + sectors * 512
         f.seek(OFFSET)
         fat = f.read(512)
-        if (mbr[510:] != b'\x55\xaa' or mbr[446] != 128 or mbr[450] != 12 or any(mbr[462:510])
+        if (mbr[510:] != b'\x55\xaa' or mbr[446] != 128 or mbr[450] != 12 or any(mbr[478:510])
                 or int.from_bytes(mbr[454:458], 'little') * 512 != OFFSET or not sectors
                 or end > size or size % 512 or fat[510:] != b'\x55\xaa' or fat[11:13] != b'\x00\x02'
                 or fat[82:90] != b'FAT32   ' or int.from_bytes(fat[32:36], 'little') != sectors):
             raise ValueError('unexpected FAT32 partition layout')
+        for offset in (512, size - 512):
+            f.seek(offset)
+            if f.read(8) == b'EFI PART':
+                raise ValueError('unexpected GPT partition header')
+        # A deployed backup may have a Linux partition from the FAT end to EOF.
+        if any(mbr[462:478]):
+            start = int.from_bytes(mbr[470:474], 'little')
+            length = int.from_bytes(mbr[474:478], 'little')
+            if (mbr[462] != 0 or mbr[466] != 0x83 or start * 512 != end
+                    or not length or (start + length) * 512 != size):
+                raise ValueError('unexpected second partition layout')
+            f.seek(end + 1024 + 56)  # s_magic in the ext4 superblock
+            if f.read(2) != b'\x53\xef':
+                raise ValueError('missing ext4 magic in second partition')
         f.seek(0)
         prefix = region(f, OFFSET)
         f.seek(end)

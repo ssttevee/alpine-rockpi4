@@ -74,6 +74,10 @@ Bare `update-kernel` could not resolve `linux-rockpi4` from the stock repositori
 
 ### Stage an offline copy (same Alpine version only)
 
+Both offline helpers accept the original single-partition MBR or a full backup with a second, nonbootable Linux partition (type `0x83`) immediately after FAT and extending to the end of the image. They reject GPT headers and check the second partition for the ext-family superblock magic. This is a layout check, not proof of ext4 integrity. Neither helper mounts or resizes that filesystem. They verify all bytes outside FAT, including any data partition. A full backup must be stored independently, not inside the filesystem being backed up.
+
+After rebooting, compare the installed package inventory with the intended world and dependency set. A successful exit alone is insufficient: in an offline x86_64 rehearsal with a missing cached package, APK returned success after restoring only 22 of 24 packages.
+
 On a Linux host with Python 3.11+, GNU mtools and private scratch space,
 use an **unmounted raw backup file**, not a device or the compressed release.
 Keep the original backup and its separately recorded digest on independent
