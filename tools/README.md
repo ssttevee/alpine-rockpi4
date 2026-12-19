@@ -27,8 +27,10 @@ The output is under `local/<builder-arch>/` there. The build copies the
 canonical scripts from this **working tree** into a temporary port and runs
 `abuild checksum` there. Review the checkout first: those checksums don't
 establish provenance. Bump the recipe revision when distributing changed
-sources. To opt in, use `apk add /absolute/path/rockpi4-tools-0.1.0-r0.apk`
-with an independently authenticated signer and normal Alpine repositories.
+sources. To opt in, use `apk add /absolute/path/rockpi4-tools-0.1.0-r1.apk`
+with an independently authenticated signer and the matching Alpine `main`
+and `community` repositories. The versioned `cpio>=2.15` dependency selects
+GNU cpio rather than the unversioned virtual provider.
 Do not bypass trust checks. The test signer is disposable, not a release key.
 
 ## Commands

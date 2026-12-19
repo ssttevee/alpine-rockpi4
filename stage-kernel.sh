@@ -12,6 +12,13 @@ boot=$1; repo=$2; keys=$3; dest=$4
 [ -f "$boot/.boot_repository" ] && [ -s "$boot/aarch64/APKINDEX.tar.gz" ] || die 'missing boot repository'
 [ -s "$repo/aarch64/APKINDEX.tar.gz" ] && [ -d "$keys" ] || die 'missing board repository or keys'
 [ "$(id -u)" != 0 ] || die 'use an unprivileged builder'
+# Alpine's virtual cpio can leave BusyBox in /usr/bin and bsdcpio in /bin.
+extract_initramfs() { /usr/bin/cpio -id --quiet --no-absolute-filenames; }
+LC_ALL=C /usr/bin/cpio --version 2>/dev/null | grep -q '^cpio (GNU cpio) ' ||
+    die "GNU cpio required at /usr/bin/cpio; install 'cpio>=2.15' from community"
+# Exercise the exact extraction flags on an empty newc archive before building.
+/usr/bin/cpio -o -H newc --quiet </dev/null | extract_initramfs ||
+    die 'GNU cpio failed --no-absolute-filenames preflight'
 [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ] || die 'set TMPDIR to a private Unix scratch filesystem'
 case $TMPDIR in /*) ;; *) die 'absolute TMPDIR required';; esac
 case $TMPDIR in *[!a-zA-Z0-9/._+-]*) die 'unsupported TMPDIR characters';; esac
@@ -56,7 +63,7 @@ set -- boot/config-*-rockpi4
 release=${1#boot/config-}
 mkdir "$work/rd"
 gzip -dc boot/initramfs-rockpi4 > "$work/init.cpio"
-(cd "$work/rd" && cpio -id --quiet --no-absolute-filenames < "$work/init.cpio")
+(cd "$work/rd" && extract_initramfs < "$work/init.cpio")
 cmp "$work/config/init" "$work/rd/init"
 for path in modules.dep kernel/drivers/dma/pl330.ko kernel/drivers/rtc/rtc-rk808.ko; do
     test -s "$work/rd/lib/modules/$release/$path" || die "missing $path"

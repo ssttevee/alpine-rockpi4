@@ -22,7 +22,16 @@ Restoring the saved 3.25.1 partition completed the round trip. The board cold-bo
 
 `stage-kernel.sh` runs Alpine's unmodified `update-kernel` **with an explicit new destination**. It never installs the result. This is for rebuilding the kernel files of an existing trusted boot repository on the same Alpine branch, not changing branches or updating U-Boot. Prefer the release builder for complete media.
 
-Use a disposable Alpine builder matching the target branch, not your running board. Install `alpine-conf mkinitfs squashfs-tools kmod dtc abuild openssl cpio zstd coreutils fakeroot` and the Alpine aarch64 public keys. Use an unprivileged account, a private disk-backed Unix scratch directory with 8 GiB free, and a new output directory on the same filesystem. Do not put scratch on FAT or in the board's RAM. A sizing test reached 4.37 GiB before accounting for user data.
+Use a disposable Alpine builder matching the target branch, not your running board. Enable that branch's `main` and `community` repositories and install the builder dependencies:
+
+```sh
+apk add alpine-conf alpine-keys mkinitfs squashfs-tools kmod dtc abuild openssl 'cpio>=2.15' zstd coreutils fakeroot
+/usr/bin/cpio --version
+```
+
+Expect GNU cpio (`cpio-2.15-r0` in Alpine 3.25 aarch64 `community`). Keep the quotes: a bare `cpio` dependency can select `libarchive-tools-bincpio` while `/usr/bin/cpio` still runs BusyBox. Neither supports the required `--no-absolute-filenames`. Staging checks `/usr/bin/cpio` before building and uses that same path for extraction. If the provider conflicts, start with a clean builder; do not drop the safety flag.
+
+Use an unprivileged account, a private disk-backed Unix scratch directory with 8 GiB free, and a new output directory on the same filesystem. Do not put scratch on FAT or in the board's RAM. A sizing test reached 4.37 GiB before accounting for user data.
 
 The builder's `/etc/apk/keys` must contain the independently authenticated public key for the **existing boot APK index**. Use a clean container because `-K` carries the host trust set into the initramfs. Supply a separate trusted local board repository containing a signed `aarch64/APKINDEX.tar.gz`, `linux-rockpi4` and `rockpi4b-plus-firmware`, and a directory of their trusted public keys including the index signer. A directory of loose APKs is not a repository. No public board repository is assumed.
 
