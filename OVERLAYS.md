@@ -31,14 +31,33 @@ regulators or pins. Do not change storage aliases or enable unverified pins.
 Successful application is not proof of electrical safety, driver support or
 compatibility across kernel updates. This is unrelated to Alpine's apkovl.
 
-## Optional I²C7 example (source only)
+## Optional header controllers (source only)
 
-The [Radxa pinout](https://docs.radxa.com/en/rock4/hardware/rock4-gpio)
-assigns header pin 3 to SDA and 5 to SCL. Both use 3.0 V logic with onboard
-4.7 kΩ pull-ups. Check your board revision, disconnect power before wiring,
-and do not connect pull-ups to 3.3 V or 5 V. Do not enable this if either
-pin is already in use. This example has been checked against the Linux DTB,
-not electrically validated with a peripheral.
+Each `overlays/<name>.dts` changes only the existing controller's `status`
+to `okay`. None is enabled automatically. These are offline Linux DTB checks,
+not hardware tests. Physical pin numbers follow the
+[Radxa pinout](https://docs.radxa.com/en/rock4/hardware/rock4-gpio).
+
+| Name | Controller address | 40-pin header | Conflicts and limits |
+| --- | --- | --- | --- |
+| `i2c7` | `ff160000` | 3 SDA, 5 SCL | GPIO2_A7, GPIO2_B0 |
+| `i2c2` | `ff120000` | 27 SDA, 28 SCL | GPIO2_A0, GPIO2_A1; check add-on board ID EEPROM wiring |
+| `pwm0` | `ff420000` | 11 PWM | GPIO4_C2, VOP PWM |
+| `pwm1` | `ff420010` | 13 PWM | GPIO4_C6, UART HDCP pin group |
+| `spi2` | `ff1e0000` | 7 CLK, 29 MOSI, 31 MISO, 33 CS0 | Pin 7 also routes to MIPI CSI; 29/31 overlap I²C6. Do not combine with camera wiring or I²C6. |
+
+Check your board revision and disconnect power before wiring. All listed
+signals use **3.0 V logic**. Pins 3, 5, 27, 28, 29 and 31 have onboard
+4.7 kΩ pull-ups to 3.0 V. Do not pull them up to 3.3 V or 5 V. Reserve all
+listed pins for the selected function, not GPIO or another peripheral.
+U-Boot does not detect pin conflicts. Leave UART2 console pins 8/10 and
+SPI1 pins 19/21/23/24 (shared with flash) alone.
+
+PWM needs a separate consumer to configure a waveform. SPI2 adds no slave
+and creates no `/dev/spidev*` device. Describe the actual peripheral in a
+separate overlay using its documented binding, chip select and clock limit.
+
+For example, to use I²C7 only:
 
 ```sh
 dtc -@ -I dts -O dtb -o i2c7.dtbo overlays/i2c7.dts
@@ -85,7 +104,9 @@ sh test-overlays.sh
 
 `overlays/marker.dts` adds only a test node, and `overlays/replace.dts`
 changes its marker. Neither fixture ships on the image. The DTB test checks
-order dependency and unchanged MMC aliases. The shell tests simulate both
+each controller's default pin groups and mux, rejects missing targets, and
+compares the full tree after undoing each status change. It also checks
+fixture order dependency and unchanged MMC aliases. The shell tests simulate both
 controllers and failure paths. For your own overlays, run `dtc -@ -I dts -O
 dtb -o first.dtbo first.dts` and `fdtoverlay -i "$base" -o check.dtb
 first.dtbo second.dtbo` in the requested order before installation.

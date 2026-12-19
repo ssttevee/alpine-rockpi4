@@ -1,0 +1,7 @@
+/dts-v1/;
+/plugin/;
+
+// ROCK Pi 4B+: header pins 27 (SDA) and 28 (SCL), 3.0 V logic.
+&{/i2c@ff120000} {
+    status = "okay";
+};

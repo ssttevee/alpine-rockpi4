@@ -1,0 +1,7 @@
+/dts-v1/;
+/plugin/;
+
+// ROCK Pi 4B+: 7 CLK, 29 TX, 31 RX, 33 CS0. Conflicts with CSI and I2C6.
+&{/spi@ff1e0000} {
+    status = "okay";
+};
