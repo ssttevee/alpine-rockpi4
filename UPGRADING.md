@@ -20,6 +20,8 @@ Restoring the saved 3.25.1 partition completed the round trip. The board cold-bo
 
 ## Standalone kernel staging (experimental)
 
+On a 2 GiB ROCK Pi 4B+ running Alpine 3.25.1 from eMMC, an unprivileged account ran the staging helper with the original signed 7.3.9 board APKs, a local signed index, Alpine repositories and separate ext4 scratch on partition 2. Both CPU clusters were temporarily limited to 816 MHz after a previous run reached the 75 °C bench cutoff during compression. GNU cpio 2.15 was required. The new signed modloop and initramfs passed verification; after remounting scratch read-only, all four staged hashes matched, the kernel, config and DTB matched the installed files, and the entire boot FAT hash was unchanged. This demonstrates native regeneration from APKs, not kernel compilation, activation, rollback or a version upgrade.
+
 `stage-kernel.sh` runs Alpine's unmodified `update-kernel` **with an explicit new destination**. It never installs the result. This is for rebuilding the kernel files of an existing trusted boot repository on the same Alpine branch, not changing branches or updating U-Boot. Prefer the release builder for complete media.
 
 Use a disposable Alpine builder matching the target branch, not your running board. Enable that branch's `main` and `community` repositories and install the builder dependencies:
