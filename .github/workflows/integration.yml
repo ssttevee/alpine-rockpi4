@@ -1,0 +1,53 @@
+name: Alpine integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build, verify and install optional tools in disposable Alpine
+        run: sh tools/test.sh
+
+  dtb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        alpine: ['3.24', '3.25']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: docker build -t rockpi4-ci - < ci/Dockerfile
+      - name: Fetch signed stock kernel, then test audio and overlays offline
+        run: sh ci/test-dtb.sh '${{ matrix.alpine }}' rockpi4-ci
+
+  # Requires the exact public board commit and moving Alpine indexes. The
+  # pinned resolver launches its own Docker clients; never mount the socket.
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Test release wrappers against live signed indexes
+        env:
+          BOARD_REPO: ${{ runner.temp }}/board
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          python3 -B -c 'import os, pathlib, release.workflow as w; w.checkout(pathlib.Path(os.environ.pop("BOARD_REPO")))'
+          python3 -B release/test_release.py -v

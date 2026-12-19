@@ -17,6 +17,7 @@ jobs:
         run: docker build -t rockpi4-ci - < ci/Dockerfile
       - name: Run without network, host mounts or devices
         run: |
-          tar cf - *.sh *.py boot.cmd overlays ci | docker run --rm -i --pull=never \
-            --network none --cap-drop ALL --security-opt no-new-privileges \
-            --read-only --tmpfs /tmp:exec rockpi4-ci
+          tar cf - *.sh *.py boot.cmd overlays ci release/*.py tools/APKBUILD tools/*.sh tools/rockpi-* |
+            docker run --rm -i --pull=never --user nobody \
+              --network none --cap-drop ALL --security-opt no-new-privileges \
+              --read-only --tmpfs /tmp:exec,size=512m rockpi4-ci
