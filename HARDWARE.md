@@ -38,9 +38,11 @@ A listener confirmed left, right and combined output with attenuated 48 kHz, 16-
 
 `audio-dtb.sh` now adds the tested `Headphones` widget and `HPOL`/`HPOR` routes to the image's device tree, not the kernel APK. It disables the two unused digital audio endpoints only if the S/PDIF controller is explicitly disabled. Upstream widgets or routing stop the build for review. Copying a DTB directly from a kernel package bypasses this fix.
 
-The optional `rockpi4b-plus-ucm` package is separate from the three image inputs. Install it from the companion package repository with its trusted signing key and `alsa-ucm-conf`. Select `HiFi` / `Headphones` in a UCM client; direct `hw:` playback does not configure the mixer. Start at low volume. The r1 trial verified both DAC routes and jack control. The integrated r2 card passed profile discovery, enable, silent playback and disable, not a repeat of the listening test.
+The optional `rockpi4b-plus-ucm` package is separate from the three image inputs. Build and export it locally from the companion package sources, verify its signing key and install it alongside `alsa-ucm-conf`. No public binary repository is assumed. Select `HiFi` / `Headphones` in a UCM client; direct `hw:` playback does not configure the mixer. Start at low volume. The r1 trial verified both DAC routes and jack control. The integrated r2 card passed profile discovery, enable, silent playback and disable, not a repeat of the listening test.
 
 ## Networking, power and expansion
+
+On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
 
 These are 6.18.68 results unless noted. Throughput is outbound/inbound at the receivers on the test LAN.
 

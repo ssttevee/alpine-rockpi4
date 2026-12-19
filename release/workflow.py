@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from manifest import describe, digest
 URL = 'https://github.com/ssttevee/alpine-linux-packages.git'
-PIN = 'b2dfb3698e5765aef82219d12f2c6e912279f2ee'
+PIN = '9a8c1aef17489c8efb9d4770ac53f971dc324143'
+DEFAULT_VERSION = '3.25.1'
 
 
 def git(directory, *args):
@@ -51,8 +52,6 @@ def proposal(board, version, track):
     resolver = board / 'rockpi4/resolve.py'
     api = runpy.run_path(str(resolver))
     series = api['branch'](version)
-    if track == 'current' and series != '3.24':
-        raise ValueError('current is only available for Alpine 3.24; use the native lts track')
     stable = json.loads(sp.check_output(['python3', resolver, '--candidate', '--', version]))
     lock = api['STABLE'].get(series, Path(f'alpine-{series}.lock.json'))
     files = {lock.name: stable}
@@ -199,7 +198,8 @@ def assemble(board, args, base, record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['build', 'propose'], help=argparse.SUPPRESS)
-    parser.add_argument('version', nargs='?', default=os.environ.get('ALPINE_VERSION'))
+    parser.add_argument('version', nargs='?', default=os.environ.get('ALPINE_VERSION'),
+                        help=f'Alpine version (build default: {DEFAULT_VERSION})')
     parser.add_argument('--kernel', choices=['lts', 'current'], default=os.getenv('KERNEL_TRACK', 'lts'))
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--revision', default=os.getenv('IMAGE_REVISION', '0'))
@@ -218,10 +218,11 @@ def main():
         parser.error('expected lts or current')
     if args.action == 'propose' and (not args.version or args.check):
         parser.error('specify a candidate version without --check')
+    version = args.version if args.version is not None else DEFAULT_VERSION
+    if args.kernel == 'current' and not version.startswith('3.24.'):
+        parser.error('current is only available for Alpine 3.24; use the native lts track')
     with tempfile.TemporaryDirectory() as tmp:
         board = checkout(Path(tmp) / 'board')
-        version = args.version if args.version is not None else json.loads(
-            (board / 'rockpi4/alpine.lock.json').read_text())['version']
         if args.action == 'propose':
             print(json.dumps(proposal(board, version, args.kernel), indent=2))
             return

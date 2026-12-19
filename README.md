@@ -19,18 +19,19 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 
 ```bash
 ./build-release.sh --check                 # verify the default release and kernel locks
-./build-release.sh                         # LTS, 6.18.68
+./build-release.sh                         # Alpine 3.25.1, matching linux-lts 7.3.9
+./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.68
 ./build-release.sh --kernel current 3.24.4 # optional 7.3.9 with RK3399 HEVC decoding
 ```
 
-Choose one build. Both keep Alpine 3.24.4 userspace. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals.
+Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals, and [optional tools](tools/README.md) for inventory and staging.
 
 ### Separate package and image builds
 
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected b2dfb3698e5765aef82219d12f2c6e912279f2ee
+git -C ../alpine-linux-packages rev-parse HEAD # expected 9a8c1aef17489c8efb9d4770ac53f971dc324143
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
@@ -41,14 +42,14 @@ For subsequent image-only builds, reuse `board-input/` (ignored by Git). Use an 
 board-input/
   keys/                        # trusted APK signer public keys only, original names
   aarch64/
-    linux-rockpi4-6.18.68-r0.apk
+    linux-rockpi4-7.3.9-r0.apk
     rockpi4b-plus-firmware-1.0.0-r1.apk
     u-boot-rockpi4-2026.07-r2.apk
 ```
 
 ```sh
 ./run-in-container.sh
-# To override the release:
+# With separately prepared 3.24.4 board packages:
 ALPINE_VERSION=3.24.4 ./run-in-container.sh
 ```
 

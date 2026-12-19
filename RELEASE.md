@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `b2dfb3698e5765aef82219d12f2c6e912279f2ee` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `9a8c1aef17489c8efb9d4770ac53f971dc324143` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach b2dfb3698e5765aef82219d12f2c6e912279f2ee
+git -C ../rockpi4-pinned checkout --detach 9a8c1aef17489c8efb9d4770ac53f971dc324143
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -12,23 +12,25 @@ export BOARD_REPO="$PWD/../rockpi4-pinned"
 
 ```sh
 ./build-release.sh --check                     # resolve only; no compilation
-./build-release.sh                             # build packages and assemble LTS
-./build-release.sh 3.25.1                   # Alpine 3.25's own linux-lts 7.3.9-r0
+./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.9-r0
+./build-release.sh 3.24.4                      # Alpine 3.24, native linux-lts 6.18.68-r0
 ./build-release.sh --kernel current 3.24.4     # optional override for 3.24 only
 ```
 
-`ALPINE_VERSION`, `KERNEL_TRACK` and `IMAGE_REVISION` provide defaults for positional version, `--kernel` and `--revision`. Otherwise the pinned `alpine.lock.json` chooses the version, track defaults to `lts` and image revision to `0`. Both tracks check the authenticated aarch64 stable main index; `current` also checks edge/main's `linux-lts` recipe against `current.lock.json`. Track labels describe these choices, not upstream maintenance guarantees. Index drift stops the build. These are moving repositories, not complete snapshots.
+Builds default to **3.25.1**, `lts` and image revision `0`. `ALPINE_VERSION`, `KERNEL_TRACK` and `IMAGE_REVISION` override those defaults; explicit arguments take precedence. The package resolver checks the authenticated aarch64 stable main index against `alpine-3.25.lock.json` for 3.25 or `alpine.lock.json` for 3.24.
+
+Only Alpine 3.24 supports `current`, which also checks edge/main's `linux-lts` recipe against `current.lock.json`. Selecting `current` without specifying 3.24 fails rather than changing the release. Track labels describe these choices, not upstream maintenance guarantees. Index drift stops the build. These are moving repositories, not complete snapshots.
 
 Each release gets a **new** directory under `output/releases/` (override with `--output DIR`). For Docker on another host, `HOST_RELEASE_OUTPUT` must be the absolute daemon path to that same shared directory, not the checkout. The wrapper sets the existing container launcher's `HOST_PROJECT` and `BOARD_INPUT` to isolated per-build paths. Use trusted storage only.
 
-Example stem: `alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest distinguishes the mkimage aports commit from signed index records, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
+Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest distinguishes the mkimage aports commit from signed index records, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
 
 ## Reuse verified components
 
 ```sh
 ./build-release.sh --save-input .cache/board-lts
 ./build-release.sh --revision 1 --board-input .cache/board-lts \
-  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img0/*.manifest.json
+  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0/*.manifest.json
 ```
 
 Use a new cache directory and a separately trusted prior manifest. Add `--check` to the second command for verification without assembly. The pinned package interface builds all three components together. Reuse is explicit, as a complete set of runtime APKs and their public keys; never import signing secrets or kernel work volumes. No automatic filename-based or partial cache hits. The wrapper matches APK digests, package metadata, signer names, architecture and release, then runs offline `apk verify`. Externally supplied binaries are marked `external`: the board commit identifies the resolver and expected recipes, not a proven build origin. Development keys alone establish no publisher identity. Rebuild after recipe or signing changes. Only disposable container signing is used; no upload or flash step exists.
@@ -36,6 +38,7 @@ Use a new cache directory and a separately trusted prior manifest. Add `--check`
 ## Propose an update
 
 ```sh
+./update-version.sh 3.25.1
 ./update-version.sh 3.24.4
 ./update-version.sh --kernel current 3.24.4
 ```
