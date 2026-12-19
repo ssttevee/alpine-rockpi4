@@ -1,0 +1,29 @@
+# Local recipe: tools/build.sh assembles and checksums the source files.
+pkgname=rockpi4-tools
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="ROCK Pi 4B+ system information and kernel staging helpers"
+url="https://github.com/ssttevee/alpine-rockpi4"
+arch="noarch"
+license="MIT"
+depends="alpine-conf alpine-keys mkinitfs squashfs-tools kmod dtc abuild openssl
+	cpio>=2.15 zstd coreutils fakeroot"
+_helpers="stage-kernel.sh init-media.sh clock.sh select-media.sh mkimg.rockpi4bplus.sh audio-dtb.sh"
+source="LICENSE rockpi-info rockpi-update-kernel $_helpers"
+builddir="$srcdir"
+
+check() {
+	for file in rockpi-info rockpi-update-kernel $_helpers; do
+		sh -n "$file"
+	done
+}
+
+package() {
+	for file in rockpi-info rockpi-update-kernel; do
+		install -Dm755 "$file" "$pkgdir/usr/bin/$file"
+	done
+	for file in $_helpers; do
+		install -Dm644 "$file" "$pkgdir/usr/libexec/$pkgname/$file"
+	done
+	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

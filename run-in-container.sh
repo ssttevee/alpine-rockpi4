@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-: "${ALPINE_VERSION:=3.24.4}"
+: "${ALPINE_VERSION:=3.25.1}"
 printf '%s\n' "$ALPINE_VERSION" | grep -Eq '^3\.[0-9]+\.[0-9]+$' || exit 2
 engine=${ENGINE:-docker}
 # For remote Docker, supply the equivalent absolute path on the daemon host.

@@ -1,34 +1,83 @@
 # ROCK Pi 4B+ hardware and boot notes
 
-The reference test used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Alpine 3.24.4 with `6.18.44-0-rockpi4` booted on both. This is a record of those tests, not a guarantee for other RAM sizes, radio variants or later kernels.
+Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.9. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
 
-| Subsystem | Evidence | Still unverified or limited |
+## Boot evidence
+
+| Kernel | Boot path | What passed |
 | --- | --- | --- |
-| microSD and eMMC | Cold boot on both; eMMC HS400 Enhanced Strobe; SD priority with both installed | Unrelated SPI firmware may take precedence |
-| CPU and sensors | Six cores online, two frequency policies, CPU and GPU temperatures reported | Extended thermal and suspend testing |
-| Ethernet | Gigabit link, DHCP, TFTP and HTTP transfers | Sustained throughput |
-| HDMI and serial | Login consoles, U-Boot interaction | HDMI modes beyond the test display |
-| Wi-Fi and Bluetooth | Passive Wi-Fi scan; controller patched to build 1049 | Association, pairing, sustained traffic |
-| Analog and HDMI audio | Both ALSA cards accepted 48 kHz stereo silence | Audible playback, microphone and jack sensing. Headphone DAPM warning remains. S/PDIF controller disabled in upstream DT; `sound-dit` defers. |
-| Mali, RGA and video codecs | Panfrost render node, RGA, RKVDEC and Hantro device nodes | Actual rendering, decode and encode workloads |
-| USB | Keyboard, mouse and storage enumeration | SuperSpeed throughput and Linux gadget mode |
-| PCIe, MIPI and expansion buses | No acceptance claim | Test with real NVMe, cameras, panels and peripherals |
+| 6.18.68 (default) | Installed r1 eMMC loader → pristine [microSD build](https://github.com/ssttevee/alpine-rockpi4/commit/db6725935803b93987c54aa1e662f4d72556030f), older 6.18.44 still on eMMC | Cold boot to both consoles. Only SD mounted; SD APK repository, signed modloop and all eight boot file hashes checked. |
+| 6.18.68 | r2 loader and OS on microSD, older eMMC system present (`b5561bc`) | Cold boot to HDMI and UART login, eight manifest hashes matched, modloop verified, only SD mounted. No overlays requested. |
+| 7.3.9 (`current`) | EFI network boot with network-enabled initramfs and verified modloop | Combined media workloads below. A separate upgraded SD system exercised the clock fix, not a pristine release image. |
+| 6.18.44 (historical baseline) | microSD and eMMC | Alpine 3.24.4 booted on both boards. Tests included cold boots from both media, SD priority, HS400 Enhanced Strobe on eMMC, six CPU cores online, two frequency policies and CPU/GPU temperature readings. |
 
-## Kernel refresh: 6.18.68
+**Standalone eMMC acceptance, Alpine 3.25.1 (7.3.9-0-rockpi4).** A fresh board initially booted the factory 4.4.154 system despite an inserted SD. Maskrom-assisted SD startup, supervised installation with validated backup GPT removal, and full 1 GiB readback succeeded. With SD removed, power-on reached UART login without intervention. SPL selected MMC1; the repository and verified modloop came from read-only eMMC in HS400 Enhanced Strobe mode. All eight manifest hashes matched. Image source `2e76797`, packages `b2dfb36`, revision 1, raw SHA-256 `35094cd301819f7cc3ce64a9d10a59d20528bf7ebe07996d207ec09e4e50c442`.
 
-On the second board, the unmodified Alpine 3.24.4 image built from [db67259](https://github.com/ssttevee/alpine-rockpi4/commit/db6725935803b93987c54aa1e662f4d72556030f) with `6.18.68-0-rockpi4` reached both login consoles on cold power-on. The installed eMMC U-Boot r1 selected microSD automatically, with the older 6.18.44 system still on eMMC. Only SD was mounted. Its APK repository and signed modloop were used, and all eight boot files matched the build manifest. This was not a standalone eMMC test of 6.18.68.
+On this boot, RAM-only probes verified Panfrost rendering, RGA copies, Hantro JPEG encoding, eight reference frames each of H.264, HEVC, VP9, MPEG-2 and VP8, and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and transferred the verified test archive. The suite returned PARTIAL (77) solely for missing PCIe enumeration. HDMI reported connected but remote video capture timed out. Radio enumeration is not a connectivity test.
 
-Both audio cards, the GPU, video devices, Wi-Fi and Bluetooth registered. A separate network boot using the same kernel and signed modloop with a network-enabled initramfs also passed a passive Wi-Fi scan and silent stereo PCM tests at 48 kHz. The S/PDIF deferred probe remains.
+Starting an SD system through eMMC does not test the SD loader or the eMMC system. Unrelated SPI firmware may also affect startup.
+
+In a Maskrom-assisted SD cold boot, r2 reported `Radxa ROCK Pi 4B+` in U-Boot and both SMBIOS names. Network addresses matched r1. The environment CRC and EFI persistence warnings disappeared, but EFI discovery still reported a voltage-select timeout on an unidentified controller.
+
+### Clock recovery on 7.3.9
+
+Without a backup battery, the RK808 kept UTC through a warm reboot but reset to 2013 after power removal. Older images could save both clock services in an `apkovl`. On the upgraded SD system, a replacement initramfs recovered that configuration, honored `hwclock` alone on a warm reboot and `swclock` alone on a cold boot, and restored HTTPS package updates despite the 2013 RTC. This tests the build-time fallback, not synchronization or battery retention. See [clock configuration](README.md#system-time-and-the-optional-rtc-battery).
+
+## Graphics, video and audio
+
+The 6.18.68 runs used temporary tools in RAM; extended tests used a network-enabled initramfs. On **one 7.3.9 network boot**, all five hardware decoders, Panfrost, RGA, Hantro JPEG and silent stereo playback on both audio cards passed together. The kernel remained untainted.
+
+| Workload | 6.18.68 evidence | Limit |
+| --- | --- | --- |
+| Hardware decode | GStreamer V4L2 stateless H.264, VP9, MPEG-2 and VP8 each produced eight 320×256 frames matching reference hashes | No HEVC decoder exposed on 6.18.68. The same hash test included HEVC on 7.3.9. No high-resolution throughput claim. |
+| Panfrost | Mali-T860 MC4, OpenGL ES 3.1; pixel checks on 120 offscreen 1024×1024 frames. Separate 600-frame run scaled 200 → 800 → 200 MHz. | Offscreen only |
+| RGA and Hantro | 120 verified 640×480 RGB565 copies; 120 changing 640×480 YUYV frames encoded to JPEG and checked by software decoding | Not a video encoding benchmark |
+| Analog and HDMI | Both ALSA cards accepted 48 kHz stereo silence. The integrated r2 SD boot showed no headphone DAPM errors or deferred audio probes. | No audible HDMI or microphone signal test |
+
+For comparison, Alpine's signed `linux-stable-7.1.5-r0` passed all five decode tests in a RAM-only network trial, but only HDMI audio registered and no Bluetooth controller appeared. This was not a board image. See the [6.19 RK3399 HEVC driver](https://github.com/torvalds/linux/blob/v6.19/drivers/media/platform/rockchip/rkvdec/rkvdec.c).
+
+### Headphones and mixer setup
+
+A listener confirmed left, right and combined output with attenuated 48 kHz, 16-bit tones on **6.18.68 with r1 and a temporary device tree in RAM**. Both DAC paths were enabled manually and mixer settings restored afterward. The GPIO and ALSA `Headphones Jack` control tracked insertion and removal. This does not establish a safe volume for full-scale content.
+
+`audio-dtb.sh` now adds the tested `Headphones` widget and `HPOL`/`HPOR` routes to the image's device tree, not the kernel APK. It disables the two unused digital audio endpoints only if the S/PDIF controller is explicitly disabled. Upstream widgets or routing stop the build for review. Copying a DTB directly from a kernel package bypasses this fix.
+
+The optional `rockpi4b-plus-ucm` package is separate from the three image inputs. Build and export it locally from the companion package sources, verify its signing key and install it alongside `alsa-ucm-conf`. No public binary repository is assumed. Select `HiFi` / `Headphones` in a UCM client; direct `hw:` playback does not configure the mixer. Start at low volume. The r1 trial verified both DAC routes and jack control. The integrated r2 card passed profile discovery, enable, silent playback and disable, not a repeat of the listening test.
+
+## Full HD decode on the 3.25.1 eMMC installation
+
+After a normal reboot, explicit GStreamer `v4l2slh264dec` and `v4l2slh265dec` each decoded three eight-frame streams: aligned 1920×1088, cropped 1920×1080 and a separate 1920×1080 control. All 48 frames matched software references. An earlier pipeline with stricter output dimensions failed H.264 negotiation before preroll; the original stream passed with relaxed negotiation and frame checks. This verifies short-stream correctness, not sustained playback or 4K.
+
+## Networking, power and expansion
+
+On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
+
+These are 6.18.68 results unless noted. Throughput is outbound/inbound at the receivers on the test LAN.
+
+| Test | Observation | Limit or failure |
+| --- | --- | --- |
+| Ethernet | Gigabit link; a 10-second TCP stream measured 940/883 Mbit/s. Earlier tests also covered DHCP, TFTP and HTTP. | No endurance test |
+| Wi-Fi | Isolated WPA2-PSK/CCMP AP. Channel 1 SD retest: 22.7/34.2 Mbit/s over 12 seconds with default power saving, 17.4/32.5 disabled, about −60 dBm. | Earlier channel 6 run: 1.31/0.61 Mbit/s. AP settings and boot environment also changed; cause unresolved. |
+| Bluetooth | Rebinding the UART driver restored short activation cycles and passive BLE scanning. | HCI Reset timed out after idle on both tracks. No pairing claim. |
+| CPU cooling | Clusters reached 1.512/2.016 GHz, then throttled. Stopped at 80 °C after 51 samples; 55.6 °C after 30 s cooling. | Not a sustained-load pass |
+| RTC wake | Awake alarm IRQ and suspend-to-idle wake passed with unchanged boot ID and working Ethernet. | **Deep suspend failed to wake** on alarm and required a power cycle. Avoid unattended deep sleep. |
+| Watchdog | DesignWare watchdog registered, inactive. | No reset test |
+| USB and PCIe | Two 5 Gbit/s root hubs, only a 480 Mbit/s peripheral. Earlier keyboard, mouse and storage enumeration. | No SuperSpeed throughput, Linux gadget or NVMe test; no PCIe endpoint detected. |
+| Header and MIPI | I²C7 example checked offline. | No electrical GPIO/SPI/I²C/PWM, camera or panel test. |
+
+Bluetooth reset failed even before Wi-Fi association on SD. Keeping UART runtime power management on did not prevent a timeout after 185 seconds. A temporary `brcm,bcm43438-bt` substitution for `brcm,bcm4345c5` passed once but also failed after 180 seconds. On 7.3.9 initial activation succeeded and reset timed out after 180 seconds. Firmware download alone does not establish readiness.
+
+### Ordered overlays
+
+With r1 on eMMC selecting SD, `overlays=marker replace` produced `second` at `/proc/device-tree/rockpi4-overlay-test/marker`. Restoring the configuration and removing the fixtures eliminated the node on the next cold boot. Both boots used the SD repository and modloop. This verifies ordering, not pin routing. The modified card was no longer byte-identical to the installer image. See [optional overlays](OVERLAYS.md).
 
 ## How boot media are selected
 
-The SoC starts a loader before Linux exists. A working eMMC loader can take precedence over the loader on a card. On the tested boards, holding Maskrom at power-on with a bootable SD inserted bypassed the eMMC loader. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed for this procedure.
+The BootROM can start a valid eMMC loader before trying SD. To test the SD loader itself, hold Maskrom at power-on with the card inserted. Release at the first TPL banner; holding too long can prevent eMMC initialization. No USB-A-to-A cable is needed.
 
-The packaged U-Boot r1 checks for `/boot/rockpi4.scr` on SD, then eMMC. Standard discovery is a fallback only if neither script is found. A saved U-Boot environment can override the defaults. The script calls `bootefi` with the standard EFI kernel, the initramfs and the explicit 4B+ Linux device tree. The 4A model in U-Boot is the bootloader's control tree; Linux should report `Radxa ROCK Pi 4B+`.
+U-Boot r1 and r2 check for `/boot/rockpi4.scr` on SD, then eMMC, falling back to standard discovery if neither script exists. The script calls `bootefi` with the EFI kernel, initramfs and 4B+ Linux device tree. The older r1 loader uses a 4A control tree and can read saved settings. The r2 loader uses a 4B+ control tree and volatile environment and EFI variables.
 
-The aliases are fixed for this board: `mmcblk0` is eMMC and `mmcblk1` is SD. The script passes the selected repository via `alpine_repo=`. The image builder inserts a small helper into Alpine's diskless initramfs after discovery. It unmounts competing boot media and filters overlay candidates so the package repository, configuration and module loop stay together. Other devices remain available to Linux. Regenerating with bare `update-kernel` can omit this customization. Rebuild through this project.
-
-To diagnose selection, compare all of these, not just the kernel version:
+The script passes `alpine_repo=` for the selected medium (`mmcblk0` = eMMC, `mmcblk1` = SD). The initramfs unmounts competing boot media and filters saved configuration archives so the repository, `apkovl` and modloop stay together. Compare all of these, not just the kernel version:
 
 ```sh
 uname -r
@@ -38,6 +87,6 @@ mount | grep mmc
 cat /proc/asound/cards
 ```
 
-With the older U-Boot 2026.07 tested here, interrupt autoboot, run `bootmeth order script` then `bootflow scan -lb mmc1` to try the card explicitly. Do not save temporary settings. Missing drivers or an untrusted APK index are not reasons to disable signature checks.
+With the older U-Boot 2026.07 tested here, interrupt autoboot, run `bootmeth order script` then `bootflow scan -lb mmc1` to try the card explicitly. Do not save temporary settings or disable signature checks. Rebuild through this project, not with bare `update-kernel`, to retain media selection and clock handling.
 
-See [HISTORY.md](HISTORY.md) for the earlier experimental design and debugging notes. Its build and boot instructions are historical.
+[HISTORY.md](HISTORY.md) records earlier experiments, not current build or boot instructions.

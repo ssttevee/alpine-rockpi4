@@ -1,10 +1,25 @@
 #!/bin/sh
 set -eu
+ROOT=$(mktemp -d)
+trap 'rm -rf "$ROOT"' EXIT
+cmd=${1:-$ROOT/boot.cmd}
+if [ $# -eq 0 ]; then
+    . ./mkimg.rockpi4bplus.sh
+    rockpi_boot_config
+    render_rockpi_boot boot.cmd > "$cmd"
+fi
 # Exercise both controller mappings without accessing any actual devices.
 for number in 0 1; do
     (
         devtype=mmc devnum=$number distro_bootpart=1
         kernel_addr_r=kernel fdt_addr_r=dtb ramdisk_addr_r=ram
+        test() {
+            if [ "$1" = -e ]; then
+                [ "$*" = "-e mmc $number:1 /boot/rockpi4.txt" ] || exit 1
+                return 1
+            fi
+            command test "$@"
+        }
         setenv() { case $1 in rdsize) rdsize=$2;; bootargs) shift; bootargs=$*;; *) exit 1;; esac; }
         load() {
             [ "$1:$2" = "mmc:$number:1" ] || exit 1
@@ -17,27 +32,25 @@ for number in 0 1; do
         }
         bootefi() {
             [ "$*" = 'kernel ram:bbb dtb' ] || exit 1
-            case " $bootargs " in *" alpine_repo=/media/mmcblk${number}p1/apks "*) exit 0;; esac
-            exit 1
+            [ "$bootargs" = "modules=loop,squashfs,sd-mod,usb-storage,pl330,rtc-rk808 quiet console=tty1 console=ttyS2,1500000n8 alpine_repo=/media/mmcblk${number}p1/apks" ] || exit 1
+            exit 0
         }
-        . ./boot.cmd
+        . "$cmd"
         exit 1
     )
 done
-for problem in device partition missing; do
+for problem in device partition controller missing; do
     (
         devtype=mmc devnum=1 distro_bootpart=1
         kernel_addr_r=kernel fdt_addr_r=dtb ramdisk_addr_r=ram
-        case $problem in device) devtype=usb;; partition) distro_bootpart=2;; esac
+        case $problem in device) devtype=usb;; partition) distro_bootpart=2;; controller) devnum=2;; esac
         load() { [ "$problem" = missing ] && return 1; exit 0; }
         bootefi() { exit 0; }
         setenv() { :; }
-        . ./boot.cmd
+        . "$cmd"
     ) && { echo "Unexpected boot: $problem"; exit 1; } || :
 done
 . ./select-media.sh
-ROOT=$(mktemp -d)
-trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$ROOT/tmp" "$ROOT/proc"
 repofile=$ROOT/tmp/repositories
 umount() { echo "$1" >> "$ROOT/unmounted"; }

@@ -20,7 +20,7 @@ def describe(path):
         return digest(f)
 
 
-def main(image, version, aports, source):
+def main(image, version, aports, source, dtb):
     raw = Path(image)
     compressed = Path(image + '.gz')
     info = describe(raw)
@@ -34,7 +34,7 @@ def main(image, version, aports, source):
         raise SystemExit('expected three board APKs')
     files = [config, media / 'boot/rockpi4.scr', media / 'boot/vmlinuz-rockpi4',
              media / 'boot/initramfs-rockpi4', media / 'boot/modloop-rockpi4',
-             media / 'boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb',
+             media / dtb,
              media / 'u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin',
              media / 'apks/aarch64/APKINDEX.tar.gz']
     print(json.dumps({

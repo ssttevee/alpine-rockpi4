@@ -5,7 +5,24 @@ set -e
 ARCH=aarch64
 profile_rockpi4bplus
 [ "$kernel_flavors" = rockpi4 ]
+[ "$kernel_cmdline" = 'console=tty1 console=ttyS2,1500000n8' ] || { echo 'Serial settings differ from RK3399 U-Boot' >&2; exit 1; }
 [ "$modloop_sign" = yes ]
 [ -z "$grub_mod" ] && [ -z "$uboot_install" ] || exit 1
-grep -Fq "setenv bootargs $initfs_cmdline $kernel_cmdline alpine_repo=" boot.cmd
-sh test-media.sh
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+render_rockpi_boot boot.cmd > "$tmp/boot.cmd"
+sh test-media.sh "$tmp/boot.cmd"
+sh test-overlays.sh "$tmp/boot.cmd"
+DESTDIR=$tmp/media
+install_rockpi_config
+[ -d "$DESTDIR/boot/overlays" ]
+[ -s "$DESTDIR/boot/rockpi4.txt" ]
+if grep -v '^#' "$DESTDIR/boot/rockpi4.txt"; then exit 1; fi
+
+# A changed profile must reach the script without expanding U-Boot variables.
+initfs_cmdline='modules=probe'
+kernel_cmdline='console=probe'
+rockpi_dtb=boot/probe.dtb
+render_rockpi_boot boot.cmd > "$tmp/probe.cmd"
+grep -Fq 'setenv bootargs modules=probe console=probe alpine_repo=/media/mmcblk${devnum}p1/apks' "$tmp/probe.cmd"
+grep -Fq 'load mmc ${devnum}:1 ${fdt_addr_r} /boot/probe.dtb &&' "$tmp/probe.cmd"

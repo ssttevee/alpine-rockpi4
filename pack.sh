@@ -2,12 +2,13 @@
 set -eu
 name=$1
 pub=$2
-dtb=boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb
+. /project/mkimg.rockpi4bplus.sh
+rockpi_boot_config
 loader=u-boot/rock-pi-4-rk3399/u-boot-rockchip.bin
 mod=boot/modloop-rockpi4
 init=boot/initramfs-rockpi4
 files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
-    boot/vmlinuz-rockpi4 $init $mod $dtb $loader boot.scr boot/rockpi4.scr"
+    boot/vmlinuz-rockpi4 $init $mod $rockpi_dtb $loader boot.scr boot/rockpi4.scr boot/rockpi4.txt"
 for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
 set -- media/boot/config-*-rockpi4
 test "$#" = 1 && test -s "$1" || exit 1
@@ -21,6 +22,9 @@ for opt in DRM DRM_KMS_HELPER DRM_CLIENT_LIB DRM_CLIENT_SELECTION DRM_DISPLAY_DP
     grep -Fxq "CONFIG_$opt=y" "$1" || { echo "Missing $opt" >&2; exit 1; }
 done
 cmp media/boot.scr media/boot/rockpi4.scr
+grep -aFq " /$rockpi_dtb &&" media/boot.scr
+grep -aFq 'console=tty1 console=ttyS2,1500000n8 ' media/boot.scr
+grep -aFq 'baudrate=1500000' "media/$loader"
 grep -aFq '/boot/rockpi4.scr' "media/$loader"
 grep -aFq 'bootefi ${kernel_addr_r}' media/boot.scr
 grep -aFq 'alpine_repo=/media/mmcblk${devnum}p1/apks' media/boot.scr
@@ -35,6 +39,8 @@ key=${pub##*/}
 cmp "$pub" "unpack/etc/apk/keys/$key"
 test -s "unpack/lib/modules/$release/modules.dep"
 test -s "unpack/lib/modules/$release/kernel/drivers/dma/pl330.ko"
+test -s "unpack/lib/modules/$release/kernel/drivers/rtc/rtc-rk808.ko"
+grep -Eq '^rockpi_clock [0-9]+ ' unpack/init
 test -s unpack/lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
 openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
 unsquashfs -l "media/$mod" > list
@@ -47,6 +53,7 @@ done
 apk --no-network --keys-dir "$PWD/unpack/etc/apk/keys" --repositories-file /dev/null \
     --arch aarch64 -X "$PWD/media/apks" search -x alpine-release > version
 grep -F "alpine-release-$ALPINE_VERSION-r" version || { echo 'Release does not match live stable repository' >&2; exit 1; }
+sh /project/audio-dtb.sh "media/$rockpi_dtb"
 image=$PWD/$name.img
 start=32768
 truncate -s 1024M "$image"
@@ -66,7 +73,7 @@ for f in $files; do
 done
 pigz -n -9 -p 6 -c "$image" > "$name.img.gz"
 aports_commit=$(git -C aports rev-parse HEAD)
-python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" > "$name.manifest.json"
+python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" "$rockpi_dtb" > "$name.manifest.json"
 sha256sum "$name.img.gz" > "$name.img.gz.sha256"
 sha256sum "$name.img" > "$name.img.sha256"
 set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.manifest.json"

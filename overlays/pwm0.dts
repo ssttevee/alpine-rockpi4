@@ -1,0 +1,7 @@
+/dts-v1/;
+/plugin/;
+
+// ROCK Pi 4B+: header pin 11 (GPIO4_C2), 3.0 V logic.
+&{/pwm@ff420000} {
+    status = "okay";
+};

@@ -1,0 +1,11 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+    fragment@0 {
+        target-path = "/rockpi4-overlay-test";
+        __overlay__ {
+            marker = "second";
+        };
+    };
+};
