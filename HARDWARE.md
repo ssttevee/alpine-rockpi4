@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ hardware and boot notes
 
-Tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.9. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
+Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.9. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
 
 ## Boot evidence
 
@@ -11,7 +11,11 @@ Tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 
 | 7.3.9 (`current`) | EFI network boot with network-enabled initramfs and verified modloop | Combined media workloads below. A separate upgraded SD system exercised the clock fix, not a pristine release image. |
 | 6.18.44 (historical baseline) | microSD and eMMC | Alpine 3.24.4 booted on both boards. Tests included cold boots from both media, SD priority, HS400 Enhanced Strobe on eMMC, six CPU cores online, two frequency policies and CPU/GPU temperature readings. |
 
-**Standalone eMMC boot is documented only for the historical baseline.** Starting an SD system through eMMC does not test the SD loader or the eMMC system. Unrelated SPI firmware may also affect startup.
+**Standalone eMMC acceptance, Alpine 3.25.1 (7.3.9-0-rockpi4).** A fresh board initially booted the factory 4.4.154 system despite an inserted SD. Maskrom-assisted SD startup, supervised installation with validated backup GPT removal, and full 1 GiB readback succeeded. With SD removed, power-on reached UART login without intervention. SPL selected MMC1; the repository and verified modloop came from read-only eMMC in HS400 Enhanced Strobe mode. All eight manifest hashes matched. Image source `2e76797`, packages `b2dfb36`, revision 1, raw SHA-256 `35094cd301819f7cc3ce64a9d10a59d20528bf7ebe07996d207ec09e4e50c442`.
+
+On this boot, RAM-only probes verified Panfrost rendering, RGA copies, Hantro JPEG encoding, eight reference frames each of H.264, HEVC, VP9, MPEG-2 and VP8, and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and transferred the verified test archive. The suite returned PARTIAL (77) solely for missing PCIe enumeration. HDMI reported connected but remote video capture timed out. Radio enumeration is not a connectivity test.
+
+Starting an SD system through eMMC does not test the SD loader or the eMMC system. Unrelated SPI firmware may also affect startup.
 
 In a Maskrom-assisted SD cold boot, r2 reported `Radxa ROCK Pi 4B+` in U-Boot and both SMBIOS names. Network addresses matched r1. The environment CRC and EFI persistence warnings disappeared, but EFI discovery still reported a voltage-select timeout on an unidentified controller.
 

@@ -2,7 +2,7 @@
 
 An unofficial aarch64 image builder for the Radxa ROCK Pi 4B+ (RK3399/OP1). One disk image targets both microSD and onboard eMMC. Alpine runs from RAM; changes disappear at reboot unless you configure persistence with [Alpine's diskless tools](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
 
-**Source preview.** Build locally with Alpine's release tools and three [board packages](https://github.com/ssttevee/alpine-linux-packages/tree/master/rockpi4). Both kernel tracks use board configuration and packaging, without board-specific Linux source changes. Test on microSD first: standalone eMMC boot was verified on an earlier kernel. See [hardware results by boot path](HARDWARE.md) for the tested boards, Bluetooth timeouts and failed deep-sleep wake.
+**Source preview.** Build locally with Alpine's release tools and three [board packages](https://github.com/ssttevee/alpine-linux-packages/tree/master/rockpi4). Both kernel tracks use board configuration and packaging, without board-specific Linux source changes. Test on microSD first. A clean Alpine 3.25.1 build passed standalone eMMC cold boot on a fresh board. See [hardware results by boot path](HARDWARE.md) for the tested boards, Bluetooth timeouts and failed deep-sleep wake.
 
 [Release builds](RELEASE.md) · [Device tree overlays](OVERLAYS.md) · [Updates and recovery](UPGRADING.md)
 
