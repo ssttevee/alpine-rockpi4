@@ -26,6 +26,8 @@ Use a disposable Alpine builder matching the target branch, not your running boa
 
 The builder's `/etc/apk/keys` must contain the independently authenticated public key for the **existing boot APK index**. Use a clean container because `-K` carries the host trust set into the initramfs. Supply a separate trusted local board repository containing a signed `aarch64/APKINDEX.tar.gz`, `linux-rockpi4` and `rockpi4b-plus-firmware`, and a directory of their trusted public keys including the index signer. A directory of loose APKs is not a repository. No public board repository is assumed.
 
+Check actual package retrieval, not just `apk add --simulate`. When the signed index records `A:noarch`, apk-tools 3 fetches the firmware from `noarch/` alongside `aarch64/`. Either supply that path or create the index with `apk index --rewrite-arch aarch64` before signing it if all files are stored under `aarch64/`. Do not modify a signed index in place.
+
 ```sh
 TMPDIR=/work/scratch sh ./stage-kernel.sh /media-copy/apks /repo/v3.25/board /repo/keys /work/new
 (cd /work/new && sha256sum -c SHA256SUMS)
