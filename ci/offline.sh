@@ -11,6 +11,7 @@ sh test-flash.sh
 
 echo 'Clock policy and installed mkinitfs integration'
 sh test-clock.sh
+sh test-stage.sh
 sh init-media.sh /usr/share/mkinitfs/initramfs-init init
 
 echo 'Default boot script, media selection and overlay policy'

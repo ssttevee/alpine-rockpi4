@@ -18,6 +18,21 @@ Rollback was tested by restoring the original 3.24.4 FAT partition from a verifi
 
 Restoring the saved 3.25.1 partition completed the round trip. The board cold-booted offline with the post-commit LBU hash, all eight release hashes, verified modloop, v3.25 repository and cached `tree` package intact. The 3.24.4 rollback boot had added `cache/installed`; compare changed files before overwriting a card rather than assuming its raw hash stays constant across boots.
 
+## Standalone kernel staging (experimental)
+
+`stage-kernel.sh` runs Alpine's unmodified `update-kernel` **with an explicit new destination**. It never installs the result. This is for rebuilding the kernel files of an existing trusted boot repository on the same Alpine branch, not changing branches or updating U-Boot. Prefer the release builder for complete media.
+
+Use a disposable Alpine builder matching the target branch, not your running board. Install `alpine-conf mkinitfs squashfs-tools kmod dtc abuild openssl cpio zstd coreutils fakeroot` and the Alpine aarch64 public keys. Use an unprivileged account, a private disk-backed Unix scratch directory with 8 GiB free, and a new output directory on the same filesystem. Do not put scratch on FAT or in the board's RAM. A sizing test reached 4.37 GiB before accounting for user data.
+
+The builder's `/etc/apk/keys` must contain the independently authenticated public key for the **existing boot APK index**. Use a clean container because `-K` carries the host trust set into the initramfs. Supply a separate trusted local board repository containing a signed `aarch64/APKINDEX.tar.gz`, `linux-rockpi4` and `rockpi4b-plus-firmware`, and a directory of their trusted public keys including the index signer. A directory of loose APKs is not a repository. No public board repository is assumed.
+
+```sh
+TMPDIR=/work/scratch sh ./stage-kernel.sh /media-copy/apks /repo/v3.25/board /repo/keys /work/new
+(cd /work/new && sha256sum -c SHA256SUMS)
+```
+
+The helper regenerates initramfs configuration from this checkout, uses a disposable local modloop key, stages the DTB under `boot/dtbs-rockpi4/` and applies the audio adjustment. It checks early files, signatures, release and firmware inventory. A new signing key does not authenticate a release to another user. The four-file checksum list is a local check, not a complete release manifest. Discard partial output on failure. Do not copy this tree over live media; it lacks boot scripts, the package repository and recovery state. Never disable modloop verification to make a mismatched set boot.
+
 ## Regular updates
 
 Verify UTC first (`date -u`), especially without a battery. The build timestamp is only a lower bound. Synchronize the clock before using HTTPS; do not disable TLS checks. Confirm `/etc/apk/repositories` has the selected local boot repository and the intended stable Alpine mirror, not edge. Confirm `/etc/lbu/lbu.conf` and `readlink /etc/apk/cache` refer to your persistence medium. A fresh installation needs LBU and an APK cache configured first; see [Alpine local backup](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
