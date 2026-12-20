@@ -75,6 +75,8 @@ Bluetooth reset failed even before Wi-Fi association on SD. Keeping UART runtime
 
 ### Ordered overlays
 
+On Alpine 3.25.1 with `--with-tools` (image `47cde5f`, packages `a21ee4e`), the installed eMMC loader selected microSD. The pristine card matched the full release digest and eight boot-file hashes. The default 28-package system reached 52 packages after offline installation of the tools, UCM and ALSA utilities. After SD data partition creation, selecting I²C7 in `rockpi-config` over UART produced `Applying i2c7.dtbo` on cold boot and registered `ff160000.i2c` as `i2c-7`. Clearing the selection restored the original configuration bytes; the next cold boot returned the node to `disabled` and removed the adapter. Both boots verified the modloop. This tests controller activation, not electrical communication. The eMMC boot region retained its original hash.
+
 With r1 on eMMC selecting SD, `overlays=marker replace` produced `second` at `/proc/device-tree/rockpi4-overlay-test/marker`. Restoring the configuration and removing the fixtures eliminated the node on the next cold boot. Both boots used the SD repository and modloop. This verifies ordering, not pin routing. The modified card was no longer byte-identical to the installer image. See [optional overlays](OVERLAYS.md).
 
 ## How boot media are selected
