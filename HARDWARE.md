@@ -54,6 +54,8 @@ A separate unpaced GStreamer test counted 160 output frames per codec after an e
 
 With the same continuous inputs, a VideoMeta-aware sink accepted 160 NV12 DMA-BUF frames per codec without mapping pixels. Throughput during PLAYING was 379.12 fps HEVC and 377.99 fps H.264 (0.42 seconds each; 0.66 seconds wall time per process). The 1920×1080 visible frame used a 1920×1088 buffer layout. The hardware counter advanced by 336 interrupts for 320 timed frames plus 16 separately checked reference frames. This rules out a 9 fps hardware ceiling for these streams, not all possible decoder limits. The sink did not display or validate timed pixels. Prefer a DMA-BUF consumer that accepts the decoder's stride and padding; sustained display throughput remains untested.
 
+A separate offscreen EGL test on the Alpine 3.25.1 tools-enabled microSD boot imported NV12 decoder DMA-BUFs into Panfrost (Mali-T860 MC4) and rendered 160 synchronized 1080p frames per codec. During PLAYING it measured 95.20 fps HEVC and 140.30 fps H.264 (75.47 and 107.38 fps including startup and teardown). All 27 sampled RGBA pixels per codec passed; no application-side decoder pixel mapping was used. These short tests do not establish sustained throughput, HDMI presentation or audio synchronization.
+
 ## Networking, power and expansion
 
 On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
