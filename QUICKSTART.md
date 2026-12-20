@@ -10,10 +10,10 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar, Docker, network access an
 ./build-release.sh --with-tools
 ```
 
-The default is Alpine 3.25.1 with the 7.3.9 board kernel. The wrapper prints a new directory under `output/releases/`. Enter that directory. For the default revision, run:
+The default is Alpine 3.25.1 with the 7.3.10 board kernel. The wrapper prints a new directory under `output/releases/`. Enter that directory. For the default revision, run:
 
 ```sh
-stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0-tools
+stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0-tools
 sha256sum -c "$stem.img.gz.sha256" &&
   gzip -dk "$stem.img.gz" &&
   sha256sum -c "$stem.img.sha256"

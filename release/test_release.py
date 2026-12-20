@@ -13,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = 'a21ee4e4e6e30f89b6e5c63bffab46f23f542287'
+PIN = 'aca7803401f8bd0f9f2e81a17f9acc951a82e468'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -26,8 +26,8 @@ def invoke(*args, script='build-release.sh', **env):
 
 
 class OfflineRelease(unittest.TestCase):
-    packages = [('linux-rockpi4', '7.3.9-r0', 'aarch64'), ('u-boot-rockpi4', '2026.07-r2', 'aarch64'),
-                ('rockpi4b-plus-firmware', '1.0.0-r1', 'noarch'), ('rockpi4-tools', '0.3.0-r0', 'noarch'),
+    packages = [('linux-rockpi4', '7.3.10-r0', 'aarch64'), ('u-boot-rockpi4', '2026.07-r2', 'aarch64'),
+                ('rockpi4b-plus-firmware', '1.0.0-r1', 'noarch'), ('rockpi4-tools', '0.4.0-r0', 'noarch'),
                 ('rockpi4b-plus-ucm', '1.0.0-r0', 'noarch')]
 
     def setUp(self):
@@ -37,14 +37,14 @@ class OfflineRelease(unittest.TestCase):
         self.board = self.root / 'board'
         (self.board / 'rockpi4').mkdir(parents=True)
         self.resolution = dict(version='3.25.1', arch='aarch64', branch='3.25',
-                               **{'linux-lts': {'version': '7.3.9-r0'}})
+                               **{'linux-lts': {'version': '7.3.10-r0'}})
         for name, version, _ in self.packages[1:]:
             recipe = self.board / 'rockpi4' / name / 'APKBUILD'
             recipe.parent.mkdir()
             ver, rel = version.split('-r')
             recipe.write_text(f'pkgver={ver}\npkgrel={rel}\n')
         # Exercise Bash dispatch, not Docker/apk cryptography.
-        (self.board / 'rockpi4/build.sh').write_text('check_export() { test "$kernel_version" = 7.3.9-r0 || return 19; echo "$1" > count; }\n')
+        (self.board / 'rockpi4/build.sh').write_text('check_export() { test "$kernel_version" = 7.3.10-r0 || return 19; echo "$1" > count; }\n')
 
     def inputs(self, count):
         folder = self.root / f'inputs{count}'
@@ -109,7 +109,14 @@ fi
                 return  # No image assembly in the offline suite.
             return run(command, **opts)
 
-        with patch.object(subprocess, 'run', dispatch), patch.object(workflow, 'finalize'):
+        # CI unpacks a source tar without .git; clone a real disposable commit.
+        project = self.root / 'source'
+        subprocess.run(['git', 'init', '-q', project], check=True)
+        subprocess.run(['git', '-C', project, '-c', 'user.name=Fixture', '-c',
+                        'user.email=fixture@example.invalid', 'commit', '-q', '--allow-empty',
+                        '-m', 'Offline release fixture'], check=True)
+        with patch.object(workflow, 'ROOT', project), patch.object(subprocess, 'run', dispatch), \
+                patch.object(workflow, 'finalize'):
             for count, flags in [(3, []), (5, ['--with-tools'])]:
                 cache = self.root / f'cache{count}'
                 with patch.dict(os.environ, ROCKPI4_WITH_TOOLS='0' if flags else '1'):
@@ -129,7 +136,7 @@ fi
             return output.call_args.args[0]
 
     def test_explicit_tools_suffix(self):
-        stem = 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img2'
+        stem = 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img2'
         with patch.dict(os.environ, ROCKPI4_WITH_TOOLS='1'):
             for flags, suffix in [([], ''), (['--with-tools'], '-tools')]:
                 data = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', *flags))
@@ -141,7 +148,7 @@ class Release(unittest.TestCase):
         result = invoke('--check')
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0')
+        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0')
         self.assertEqual(data['resolution'], json.loads((BOARD / 'rockpi4/alpine-3.25.lock.json').read_text()))
         rejected = invoke('--check', '--kernel', 'current')
         self.assertNotEqual(rejected.returncode, 0)
@@ -272,7 +279,7 @@ class Release(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertEqual(data.get('board_commit'), PIN)
-        self.assertEqual(data['resolution']['linux-lts']['version'], '7.3.9-r0')
+        self.assertEqual(data['resolution']['linux-lts']['version'], '7.3.10-r0')
         self.assertEqual(data['kernel_track'], 'current')
 
 

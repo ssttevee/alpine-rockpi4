@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ hardware and boot notes
 
-Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.9. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
+Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.10. The 7.3.9 tests below do not qualify 7.3.10. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
 
 ## Boot evidence
 

@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `a21ee4e4e6e30f89b6e5c63bffab46f23f542287` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `aca7803401f8bd0f9f2e81a17f9acc951a82e468` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach a21ee4e4e6e30f89b6e5c63bffab46f23f542287
+git -C ../rockpi4-pinned checkout --detach aca7803401f8bd0f9f2e81a17f9acc951a82e468
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -12,7 +12,7 @@ export BOARD_REPO="$PWD/../rockpi4-pinned"
 
 ```sh
 ./build-release.sh --check                     # resolve only; no compilation
-./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.9-r0
+./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.10-r0
 ./build-release.sh 3.24.4                      # Alpine 3.24, native linux-lts 6.18.68-r0
 ./build-release.sh --kernel current 3.24.4     # optional override for 3.24 only
 ```
@@ -23,14 +23,14 @@ Only Alpine 3.24 supports `current`, which also checks edge/main's `linux-lts` r
 
 Each release gets a **new** directory under `output/releases/` (override with `--output DIR`). For Docker on another host, `HOST_RELEASE_OUTPUT` must be the absolute daemon path to that same shared directory, not the checkout. The wrapper sets the existing container launcher's `HOST_PROJECT` and `BOARD_INPUT` to isolated per-build paths. Use trusted storage only.
 
-Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest distinguishes the mkimage aports commit from signed index records, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
+Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest distinguishes the mkimage aports commit from signed index records, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
 
 ## Reuse verified components
 
 ```sh
 ./build-release.sh --save-input .cache/board-lts
 ./build-release.sh --revision 1 --board-input .cache/board-lts \
-  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0/*.manifest.json
+  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0/*.manifest.json
 ```
 
 Use a new cache directory and a separately trusted prior manifest. Add `--check` to the second command for verification without assembly. The pinned package interface builds three components by default. Use `--with-tools` on both build and reuse commands for a separate `-tools` artifact with five board inputs. The extra pair is `rockpi4-tools` and `rockpi4b-plus-ucm`; direct package builds select it with `ROCKPI4_WITH_TOOLS=1`. All five APKs and signer keys must match the trusted release manifest. A direct assembly manifest without key hashes is insufficient for this mode. Reuse is explicit, as a complete set of runtime APKs and their public keys; never import signing secrets or kernel work volumes. No automatic filename-based or partial cache hits. The wrapper matches APK digests, package metadata, signer names, architecture and release, then runs offline `apk verify`. Externally supplied binaries are marked `external`: the board commit identifies the resolver and expected recipes, not a proven build origin. Development keys alone establish no publisher identity. Rebuild after recipe or signing changes. Only disposable container signing is used; no upload or flash step exists.
