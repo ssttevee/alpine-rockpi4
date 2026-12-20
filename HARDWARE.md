@@ -52,6 +52,8 @@ After a normal reboot, explicit GStreamer `v4l2slh264dec` and `v4l2slh265dec` ea
 
 A separate unpaced GStreamer test counted 160 output frames per codec after an eight-frame reference check. Repeated short clips through a FIFO reached 9.12 fps HEVC and 9.14 fps H.264. A continuous file (one I-frame and 159 P-frames) reached 9.19 and 9.22 fps respectively. Both paths used explicit V4L2 stateless decoders, NV12 to I420 conversion and a counting sink. A padded NV12 conversion-only control reached 52.60 fps. These are end-to-end pipeline rates, not decoder ceilings. The control does not model access to hardware-backed buffers. Neither decoded pipeline demonstrated real-time 1080p playback.
 
+With the same continuous inputs, a VideoMeta-aware sink accepted 160 NV12 DMA-BUF frames per codec without mapping pixels. Throughput during PLAYING was 379.12 fps HEVC and 377.99 fps H.264 (0.42 seconds each; 0.66 seconds wall time per process). The 1920×1080 visible frame used a 1920×1088 buffer layout. The hardware counter advanced by 336 interrupts for 320 timed frames plus 16 separately checked reference frames. This rules out a 9 fps hardware ceiling for these streams, not all possible decoder limits. The sink did not display or validate timed pixels. Prefer a DMA-BUF consumer that accepts the decoder's stride and padding; sustained display throughput remains untested.
+
 ## Networking, power and expansion
 
 On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
