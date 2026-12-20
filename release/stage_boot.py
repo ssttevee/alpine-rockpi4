@@ -45,7 +45,7 @@ def stage(source, staged, output, source_sha256, sums_sha256, alpine_version):
         outside = media.boundaries(disk)
         dirs, old = media.inspect(work)
         media.validate({n for n in dirs if media.managed(n)},
-                       {n: h for n, h in old.items() if media.managed(n)})
+                       {n: h for n, h in old.items() if media.managed_file(n)})
         marker = media.mtools(work, 'mcopy', '::/' + media.RELEASE, '-')
         if media.version(marker) != alpine_version.encode('ascii'):
             raise ValueError('Alpine version mismatch')

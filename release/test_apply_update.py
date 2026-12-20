@@ -77,6 +77,8 @@ class Stage(unittest.TestCase):
             f.write(b'private'.ljust(512, b'!'))
         self.keep = {export.LOADER: b'loader', 'cache/a.apk': b'cache', '.secret': b'private',
                      'host.apkovl.tar.gz': b'backup', CONFIG: b'overlays=test\n',
+                     'boot/rockpi4.txt.bak.lMGenG': b'# before enable\n',
+                     'boot/rockpi4.txt.bak.HlCHmd': b'overlays=i2c7\n',
                      'boot/overlays/test.dtbo': b'overlay', 'local/file': b'local'}
         old = payload('6.18.68-0-rockpi4') | self.keep
         for name in parents(old):
@@ -167,6 +169,14 @@ class Stage(unittest.TestCase):
         self.reject('unrecognized')
 
     def test_custom_boot(self):
+        put(self.fat, 'boot/rockpi4.txt.bak.a12345.scr', b'local')
+        self.reject('unexpected file')
+
+    def test_backup_directory(self):
+        subprocess.run(['mmd', '-i', self.fat, '::/boot/rockpi4.txt.bak.a12345'], check=True)
+        self.reject('unexpected directory')
+
+    def test_custom_script(self):
         put(self.fat, 'boot/custom.scr', b'local')
         self.reject('unexpected file')
 

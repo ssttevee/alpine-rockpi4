@@ -187,6 +187,11 @@ def inspect(work):
     return dirs, files
 
 
+def managed_file(name):
+    # Only regular files created by the menu; directories still need validation.
+    return managed(name) and not re.fullmatch(r'boot/rockpi4\.txt\.bak\.[A-Za-z0-9]{6}', name)
+
+
 def managed(name):
     root = name.split('/')[0]
     return root in ('boot', 'apks', 'boot.scr', RELEASE) and not name.startswith('boot/overlays/')
@@ -204,7 +209,7 @@ def apply(source, bundle, output, source_sha256, bundle_sha256):
         outside = boundaries(disk)
         old_dirs, old = inspect(work)
         managed_dirs = {n for n in old_dirs if managed(n)}
-        replace = {n: h for n, h in old.items() if managed(n)}
+        replace = {n: h for n, h in old.items() if managed_file(n)}
         validate(managed_dirs, replace)
         for n in replace.keys() - files.keys():
             if n.startswith('boot/dtbs-rockpi4/') and RETIRED.get(n) != replace[n]:
