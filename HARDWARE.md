@@ -48,6 +48,10 @@ The optional `rockpi4b-plus-ucm` package is separate from the three image inputs
 
 After a normal reboot, explicit GStreamer `v4l2slh264dec` and `v4l2slh265dec` each decoded three eight-frame streams: aligned 1920×1088, cropped 1920×1080 and a separate 1920×1080 control. All 48 frames matched software references. An earlier pipeline with stricter output dimensions failed H.264 negotiation before preroll; the original stream passed with relaxed negotiation and frame checks. This verifies short-stream correctness, not sustained playback or 4K.
 
+### 1080p throughput on the same eMMC installation
+
+A separate unpaced GStreamer test counted 160 output frames per codec after an eight-frame reference check. Repeated short clips through a FIFO reached 9.12 fps HEVC and 9.14 fps H.264. A continuous file (one I-frame and 159 P-frames) reached 9.19 and 9.22 fps respectively. Both paths used explicit V4L2 stateless decoders, NV12 to I420 conversion and a counting sink. A padded NV12 conversion-only control reached 52.60 fps. These are end-to-end pipeline rates, not decoder ceilings. The control does not model access to hardware-backed buffers. Neither decoded pipeline demonstrated real-time 1080p playback.
+
 ## Networking, power and expansion
 
 On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
