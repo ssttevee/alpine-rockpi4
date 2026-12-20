@@ -53,6 +53,27 @@ class Manifest(unittest.TestCase):
             self.assertEqual(data['compressed']['bytes'], (root/'test.img.gz').stat().st_size)
             self.assertEqual(data['aports_commit'], 'a'*40)
             self.assertEqual(data['image_source'], 'b'*40)
+            repo = root/'repo/aarch64'
+            tools = repo/'rockpi4-tools-0.3.0-r0.apk'
+            ucm = repo/'rockpi4b-plus-ucm-1-r0.apk'
+            for extra in (tools, ucm, repo/'linux-rockpi4-2-r0.apk', repo/'other-1-r0.apk'):
+                extra.write_bytes(b'extra')
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                extra.unlink()
+            tools.write_bytes(b'tools')
+            ucm.write_bytes(b'ucm')
+            result = subprocess.run(command, cwd=root, capture_output=True, check=True)
+            self.assertEqual(set(json.loads(result.stdout)['board_apks']),
+                             set(data['board_apks']) | {tools.name, ucm.name})
+            for wrong in ('other-1-r0.apk', 'rockpi4-tools-2-r0.apk', 'rockpi4b-plus-ucm-bad.apk'):
+                moved = ucm.rename(repo/wrong)
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                moved.rename(ucm)
+            ucm.unlink()
+            ucm.symlink_to(tools)
+            self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+            ucm.unlink()
+            tools.unlink()
             (root/'test.img.gz').write_bytes(gzip.compress(b'different'))
             self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
 

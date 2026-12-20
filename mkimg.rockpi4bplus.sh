@@ -30,6 +30,10 @@ profile_rockpi4bplus() {
     uboot_install=
     grub_mod=
     apks="$apks iw wpa_supplicant"
+    # Populate the offline repository only; leave the boot package list alone.
+    if [ "${ROCKPI_OFFLINE:-no}" = yes ]; then
+        apks="$apks rockpi4-tools rockpi4b-plus-ucm alsa-utils"
+    fi
 }
 
 section_rockpi_loader() {

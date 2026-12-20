@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from manifest import describe, digest
 URL = 'https://github.com/ssttevee/alpine-linux-packages.git'
-PIN = '9a8c1aef17489c8efb9d4770ac53f971dc324143'
+PIN = 'a21ee4e4e6e30f89b6e5c63bffab46f23f542287'
 DEFAULT_VERSION = '3.25.1'
 
 
@@ -64,10 +64,13 @@ def proposal(board, version, track):
     return dict(board_commit=PIN, proposal=files)
 
 
-def check_inputs(board, inputs, record, reference=None):
+def check_inputs(board, inputs, record, reference=None, *, with_tools=False):
     resolved = record['resolution']
     packages = {'linux-rockpi4': resolved['linux-lts']['version']}
-    for name in ('u-boot-rockpi4', 'rockpi4b-plus-firmware'):
+    noarch = ['rockpi4b-plus-firmware']
+    if with_tools:
+        noarch.extend(['rockpi4-tools', 'rockpi4b-plus-ucm'])
+    for name in ('u-boot-rockpi4', *noarch):
         recipe = (board / 'rockpi4' / name / 'APKBUILD').read_text()
         ver, = re.findall(r'^pkgver=([0-9.]+)$', recipe, re.M)
         rel, = re.findall(r'^pkgrel=([0-9]+)$', recipe, re.M)
@@ -93,11 +96,12 @@ def check_inputs(board, inputs, record, reference=None):
                 raise ValueError('missing APK metadata')
             info = dict(line.split(' = ', 1) for line in file.read().decode().splitlines()
                         if ' = ' in line)
-            arch = 'noarch' if info['pkgname'] == 'rockpi4b-plus-firmware' else 'aarch64'
-            if info['arch'] != arch or path.name != "{pkgname}-{pkgver}.apk".format(**info):
+            arch = 'noarch' if info['pkgname'] in noarch else 'aarch64'
+            if (info['arch'] != arch or packages.get(info['pkgname']) != info['pkgver']
+                    or path.name != "{pkgname}-{pkgver}.apk".format(**info)):
                 raise ValueError('APK identity mismatch')
-    if set(keys.iterdir()) != signers or len(signers) != 3:
-        raise ValueError('expected exactly three matching signing keys')
+    if set(keys.iterdir()) != signers or len(signers) != len(packages):
+        raise ValueError(f'expected exactly {len(packages)} matching signing keys')
     for key in signers:
         if (key.is_symlink() or not key.is_file() or key.stat().st_size > 8192 or
                 not re.fullmatch(rb'-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n?',
@@ -109,12 +113,14 @@ def check_inputs(board, inputs, record, reference=None):
     if reference:
         prior = json.loads(reference.read_text())
         if (prior['board_apks'] != record['board_apks'] or prior['alpine_version'] != resolved['version']
-                or prior['architecture'] != resolved['arch']):
+                or prior['architecture'] != resolved['arch']
+                or ((with_tools or 'public_keys' in prior) and prior.get('public_keys') != record['public_keys'])):
             raise ValueError('trusted input manifest mismatch')
         record['input_manifest'] = describe(reference)
     # Use the pinned board builder's offline apk verify gate, including for cache hits.
-    sp.run(['bash', '-ec', 'source rockpi4/build.sh; out=$1; branch=$2; check_export 3',
-            'verify', inputs, resolved['branch']], cwd=board, stdout=sys.stderr, check=True)
+    sp.run(['bash', '-ec', 'source rockpi4/build.sh; out=$1; branch=$2; kernel_version=$4; check_export "$3"',
+            'verify', inputs, resolved['branch'], str(len(packages)), packages['linux-rockpi4']],
+           cwd=board, stdout=sys.stderr, check=True)
 
 
 def finalize(out, base, record, source):
@@ -169,6 +175,9 @@ def assemble(board, args, base, record):
         out.mkdir()
         inputs = work / 'inputs'
         env = dict(os.environ, KERNEL_TRACK=args.kernel, ALPINE_VERSION=record['resolution']['version'])
+        env.pop('ROCKPI4_WITH_TOOLS', None)
+        if args.with_tools:
+            env['ROCKPI4_WITH_TOOLS'] = '1'
         if args.board_input:
             for folder, field in [('keys', 'public_keys'), ('aarch64', 'board_apks')]:
                 (inputs / folder).mkdir(parents=True)
@@ -179,7 +188,7 @@ def assemble(board, args, base, record):
                         raise ValueError('input changed during copy')
         else:
             sp.run(['bash', 'rockpi4/build.sh', inputs], cwd=board, env=env, check=True)
-            check_inputs(board, inputs, record)
+            check_inputs(board, inputs, record, with_tools=args.with_tools)
         host = Path(os.getenv('HOST_RELEASE_OUTPUT', str(parent))) / work.name
         if not host.is_absolute() or ':' in str(host):
             raise ValueError('need an absolute daemon output path without colons')
@@ -202,12 +211,15 @@ def main():
                         help=f'Alpine version (build default: {DEFAULT_VERSION})')
     parser.add_argument('--kernel', choices=['lts', 'current'], default=os.getenv('KERNEL_TRACK', 'lts'))
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--with-tools', action='store_true', help='include optional tools and UCM APKs')
     parser.add_argument('--revision', default=os.getenv('IMAGE_REVISION', '0'))
     parser.add_argument('--output', type=Path, default=ROOT / 'output/releases')
     parser.add_argument('--board-input', type=Path)
     parser.add_argument('--input-manifest', type=Path)
     parser.add_argument('--save-input', type=Path)
     args = parser.parse_intermixed_args()
+    if args.with_tools and args.action != 'build':
+        parser.error('--with-tools is for builds only')
     if args.save_input and (args.check or args.board_input or args.action != 'build'):
         parser.error('--save-input requires a fresh build')
     if not re.fullmatch('0|[1-9][0-9]{0,8}', args.revision):
@@ -229,10 +241,12 @@ def main():
         record = resolve(board, version, args.kernel)
         base = f'alpine-rock-pi-4b-plus-{version}-aarch64'
         kernel = record['resolution']['linux-lts']['version']
+        suffix = '-tools' if args.with_tools else ''
         record.update(image_revision=int(args.revision),
-                      artifact=f'{base}-{args.kernel}-{kernel}-img{args.revision}')
+                      artifact=f'{base}-{args.kernel}-{kernel}-img{args.revision}{suffix}')
         if args.board_input:
-            check_inputs(board, args.board_input.absolute(), record, args.input_manifest)
+            check_inputs(board, args.board_input.absolute(), record, args.input_manifest,
+                         with_tools=args.with_tools)
         if args.check:
             print(json.dumps(record, indent=2))
         else:

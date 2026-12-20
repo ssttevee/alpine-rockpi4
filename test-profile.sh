@@ -3,7 +3,18 @@ set -e
 . "${1:?aports scripts directory}/mkimg.base.sh"
 . ./mkimg.rockpi4bplus.sh
 ARCH=aarch64
+unset ROCKPI_OFFLINE
 profile_rockpi4bplus
+for pkg in rockpi4-tools rockpi4b-plus-ucm alsa-utils; do
+    case " $apks " in *" $pkg "*) exit 1;; esac
+done
+(
+    ROCKPI_OFFLINE=yes
+    profile_rockpi4bplus
+    for pkg in rockpi4-tools rockpi4b-plus-ucm alsa-utils; do
+        case " $apks " in *" $pkg "*) ;; *) echo "Missing offline $pkg" >&2; exit 1;; esac
+    done
+)
 [ "$kernel_flavors" = rockpi4 ]
 [ "$kernel_cmdline" = 'console=tty1 console=ttyS2,1500000n8' ] || { echo 'Serial settings differ from RK3399 U-Boot' >&2; exit 1; }
 [ "$modloop_sign" = yes ]

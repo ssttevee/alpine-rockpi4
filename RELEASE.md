@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `9a8c1aef17489c8efb9d4770ac53f971dc324143` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `a21ee4e4e6e30f89b6e5c63bffab46f23f542287` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach 9a8c1aef17489c8efb9d4770ac53f971dc324143
+git -C ../rockpi4-pinned checkout --detach a21ee4e4e6e30f89b6e5c63bffab46f23f542287
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -33,7 +33,7 @@ Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0`. Use `--
   --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0/*.manifest.json
 ```
 
-Use a new cache directory and a separately trusted prior manifest. Add `--check` to the second command for verification without assembly. The pinned package interface builds all three components together. Reuse is explicit, as a complete set of runtime APKs and their public keys; never import signing secrets or kernel work volumes. No automatic filename-based or partial cache hits. The wrapper matches APK digests, package metadata, signer names, architecture and release, then runs offline `apk verify`. Externally supplied binaries are marked `external`: the board commit identifies the resolver and expected recipes, not a proven build origin. Development keys alone establish no publisher identity. Rebuild after recipe or signing changes. Only disposable container signing is used; no upload or flash step exists.
+Use a new cache directory and a separately trusted prior manifest. Add `--check` to the second command for verification without assembly. The pinned package interface builds three components by default. Use `--with-tools` on both build and reuse commands for a separate `-tools` artifact with five board inputs. The extra pair is `rockpi4-tools` and `rockpi4b-plus-ucm`; direct package builds select it with `ROCKPI4_WITH_TOOLS=1`. All five APKs and signer keys must match the trusted release manifest. A direct assembly manifest without key hashes is insufficient for this mode. Reuse is explicit, as a complete set of runtime APKs and their public keys; never import signing secrets or kernel work volumes. No automatic filename-based or partial cache hits. The wrapper matches APK digests, package metadata, signer names, architecture and release, then runs offline `apk verify`. Externally supplied binaries are marked `external`: the board commit identifies the resolver and expected recipes, not a proven build origin. Development keys alone establish no publisher identity. Rebuild after recipe or signing changes. Only disposable container signing is used; no upload or flash step exists.
 
 ## Propose an update
 

@@ -26,12 +26,16 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 
 Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals. The optional `rockpi-config` menu is built separately from `rockpi4/rockpi4-tools` in the companion package checkout. It is neither installed nor required by the image.
 
+### Optional offline tools
+
+`./build-release.sh --with-tools` adds `rockpi4-tools`, `rockpi4b-plus-ucm`, `alsa-utils` and their dependencies to the signed boot repository. It does not install them on first boot. With that medium selected, run `apk --no-network add rockpi4-tools` then `rockpi-config`. For audio, use `apk --no-network add rockpi4b-plus-ucm alsa-utils`. Save the desired world with LBU for diskless persistence. The standard image keeps the original three inputs.
+
 ### Separate package and image builds
 
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected 9a8c1aef17489c8efb9d4770ac53f971dc324143
+git -C ../alpine-linux-packages rev-parse HEAD # expected a21ee4e4e6e30f89b6e5c63bffab46f23f542287
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
