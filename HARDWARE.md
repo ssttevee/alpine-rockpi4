@@ -4,6 +4,16 @@ Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and
 
 ## Boot evidence
 
+### Alpine 3.25.1 microSD upgrade: 7.3.9 to 7.3.10
+
+The offline updater (`dca05c7`) applied an image built from `0f170e5` with packages `aca7803` to a full backup of a configured two-partition SD card. Only the FAT partition was written. Whole-card readback matched the staged copy, including the unchanged loader and ext4 partition. This was not an in-place `apk upgrade` or a fresh eMMC install.
+
+On a cold start, the installed eMMC loader selected SD. Linux `7.3.10-0-rockpi4` and `rockpi4-tools-0.4.0-r0` booted offline with the original LBU and fstab hashes, all eight release boot-file hashes, signed modloop verification and working `/home`, `/data` and `/srv` ext4 binds. No overlays were enabled. The eMMC boot region retained its prior hash.
+
+RAM probes verified Panfrost rendering, RGA, Hantro JPEG encoding, eight reference frames per hardware decoder (H.264, HEVC, VP8, VP9 and MPEG-2), and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and fetched the test archive. PCIe enumeration was the only missing check (suite exit 77). Wi-Fi and Bluetooth were enumerated only. The 7.3.9 throughput and suspend results do not transfer to this kernel.
+
+### Earlier builds
+
 | Kernel | Boot path | What passed |
 | --- | --- | --- |
 | 6.18.68 (default) | Installed r1 eMMC loader → pristine [microSD build](https://github.com/ssttevee/alpine-rockpi4/commit/db6725935803b93987c54aa1e662f4d72556030f), older 6.18.44 still on eMMC | Cold boot to both consoles. Only SD mounted; SD APK repository, signed modloop and all eight boot file hashes checked. |
