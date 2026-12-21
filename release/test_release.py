@@ -13,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = 'aca7803401f8bd0f9f2e81a17f9acc951a82e468'
+PIN = '9fdbc207a83c5800d0df84c6cef6b79f62cc74b8'
 
 
 def invoke(*args, script='build-release.sh', **env):
