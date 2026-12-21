@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from manifest import describe, digest
 URL = 'https://github.com/ssttevee/alpine-linux-packages.git'
-PIN = '0c136fb591da5ec85193a2fbc3a8f9396d6b2798'
+PIN = 'bdba7148db0268287d2e4f438a1c4f5b01de722c'
 DEFAULT_VERSION = '3.25.1'
 
 
