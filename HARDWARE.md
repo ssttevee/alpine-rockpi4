@@ -12,6 +12,12 @@ On a cold start, the installed eMMC loader selected SD. Linux `7.3.10-0-rockpi4`
 
 RAM probes verified Panfrost rendering, RGA, Hantro JPEG encoding, eight reference frames per hardware decoder (H.264, HEVC, VP8, VP9 and MPEG-2), and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and fetched the test archive. PCIe enumeration was the only missing check (suite exit 77). Wi-Fi and Bluetooth were enumerated only. The 7.3.9 throughput and suspend results do not transfer to this kernel.
 
+### Offline microSD upgrade to rockpi4-tools 0.5.0
+
+Revision 2 (`9162b30`, packages `0c136fb`) was applied to a backup of the configured 7.3.10 SD card. Only the FAT partition was written. Full-card readback matched the candidate; the original raw loader and ext4 data partition were preserved. On power-on, eMMC U-Boot selected SD and modloop verification passed. With Ethernet down, the installed `rockpi4-tools-0.5.0-r0` verified `/home`, `/data` and `/srv` on the SD ext4 partition. All eight boot files, three firmware notices, the tools APK and the original LBU archive matched expected digests. The fstab and first GiB of eMMC also retained their hashes.
+
+The LBU setup preview recognized the SD boot partition. Previews for the existing persistent directories and empty overlay selection reported no changes. LBU status reported the new image signing public key alongside the previously trusted key. No LBU commit or key removal was performed. This test does not qualify fresh provisioning or the SD loader.
+
 ### RAM-only CLI and video checks on the upgraded SD system
 
 On the existing 7.3.10 SD boot, the signed 0.5.0-r0 tools from the revision 2 tools image were verified and run from tmpfs, temporarily covering the installed 0.4.0 helper directory. Thirteen JSON requests passed: info, pinout, persistence status and verification, interfaces list, audio status, storage status, LBU status and previews for LBU setup, hostname, Ethernet DHCP, OpenSSH and Chrony. The original mounts were verified again after removing the temporary helpers. The LBU archive and fstab digests remained unchanged. This did not test writing settings or booting revision 2.
