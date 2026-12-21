@@ -28,6 +28,12 @@ On the existing 7.3.10 SD boot, the signed 0.5.0-r0 tools from the revision 2 to
 
 With 25 fps 1920×1080 inputs, the V4L2 stateless decoders delivered NV12 DMA-BUFs to Panfrost for offscreen EGL rendering. Each codec completed 960 frames with 8,640 RGB samples checked. HEVC reached 24.99 fps over 38.381 s and H.264 reached 24.98 fps over 38.389 s. Maximum reported CPU/GPU temperature was 57.222 °C. This tests paced offscreen rendering, not HDMI scanout, audio synchronization or long-term thermal behavior.
 
+### RTC and suspend-to-idle on 7.3.10
+
+On the upgraded revision 2 microSD system, a 12-second awake RK808 alarm incremented the RTC interrupt count from 0 to 1. After unmounting the ext4 data directories and backing mount, a second alarm woke `freeze` at the expected RTC second (+18). The kernel logged s2idle entry and exit, the interrupt count advanced to 2, the boot ID stayed unchanged and suspend statistics showed one success and no failures. All three ext4 binds verified after remount. Ethernet obtained a DHCP lease and both ping requests succeeded. The alarm was cleared and Ethernet returned to its original down state.
+
+This does not test `mem`, which defaults to deep sleep on this build. The release kernel lacks `pm_test`. Do not assume deep resume works based on the s2idle result.
+
 ### Earlier builds
 
 | Kernel | Boot path | What passed |
