@@ -13,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = '7122d7642fe18b46518d6c60d0708464fcfb54e1'
+PIN = '0c136fb591da5ec85193a2fbc3a8f9396d6b2798'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -27,7 +27,7 @@ def invoke(*args, script='build-release.sh', **env):
 
 class OfflineRelease(unittest.TestCase):
     packages = [('linux-rockpi4', '7.3.10-r0', 'aarch64'), ('u-boot-rockpi4', '2026.07-r2', 'aarch64'),
-                ('rockpi4b-plus-firmware', '1.0.0-r2', 'noarch'), ('rockpi4-tools', '0.4.0-r0', 'noarch'),
+                ('rockpi4b-plus-firmware', '1.0.0-r2', 'noarch'), ('rockpi4-tools', '0.5.0-r0', 'noarch'),
                 ('rockpi4b-plus-ucm', '1.0.0-r0', 'noarch')]
 
     def setUp(self):
