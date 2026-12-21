@@ -8,6 +8,8 @@ An unofficial aarch64 image builder for the Radxa ROCK Pi 4B+ (RK3399/OP1). One 
 
 ## First boot
 
+For a tools-enabled image, see [diskless provisioning from the CLI](PROVISIONING.md) for installation, configuration, package caching and persistent storage.
+
 1. Build the image below. In the directory containing the image, run `sha256sum -c *.img.gz.sha256`. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
 2. With power disconnected, insert the card and connect HDMI and a keyboard, or a suitable debug UART. Use normal USB-C power. No USB-A-to-A cable or Rockchip loader is needed for the SD procedure.
 3. Remove untrusted cards before power-on. The supplied eMMC bootloader prefers the SD script without authenticating it. If an older eMMC installation takes precedence, hold **Maskrom** while applying power and release at the first TPL banner.
