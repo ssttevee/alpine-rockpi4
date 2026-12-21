@@ -48,3 +48,11 @@ JSON on stdout contains proposed stable lock contents and, for `current`, a sepa
 ## Tests
 
 `python3 -B release/test_release.py -v` uses `BOARD_REPO` (default sibling `../alpine-linux-packages`) and live signed indexes. Set `TEST_INPUT` and `TEST_MANIFEST` to a trusted export and corresponding original assembly manifest alongside its image and sidecars; select the matching `KERNEL_TRACK`. For current, `TEST_REPLAY` can point to the image Git checkout at the exact source revision of that assembly. This replays real package and assembler outputs in place of compiling or assembling, with real checkout, verification, output isolation and full image readback. Tests do not boot or flash anything.
+
+## Distribution
+
+Keep `NAME.THIRD-PARTY-NOTICES.txt` beside the image. It contains the board Bluetooth firmware notices, not an inventory of all software in Alpine. Compare its SHA-256 with `notices.sha256` in the manifest. The same three files are readable on the FAT partition under `licenses/rockpi4b-plus-firmware/`; `license_files` records their individual hashes. Rebuild older images to include them. Do not modify or unpack and republish the firmware without its terms.
+
+The [Yocto firmware recipe](https://github.com/JeffyCN/meta-rockchip/blob/1f400d35046c73d96e3d89c2d16be9a897a38abd/recipes-kernel/rkwifibt-firmware/rkwifibt-firmware.bb) identifies the AP6212A1 Bluetooth package and [Rockchip binary terms](https://github.com/JeffyCN/meta-rockchip/blob/1f400d35046c73d96e3d89c2d16be9a897a38abd/licenses/LICENSE.rockchip). Its source contains the identical AP6212A1 file, but another chip directory uses the same basename. The packaging evidence is not a separate grant from the original chip vendor. Keep the unmodified binary, complete notices and disclaimer, observe the restrictions on endorsement and reverse engineering, and retain the repository BSD notice as well.
+
+Before any public release, inventory the exact APKs and embedded files, supply all other applicable notices, and provide corresponding sources including configuration, patches and build scripts for covered components. Include the kernel, bootloader, initramfs utilities and offline APKs in this check. Do not publish a build cache, private signing material, or an image captured from a configured board.

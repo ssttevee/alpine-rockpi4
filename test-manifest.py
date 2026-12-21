@@ -43,8 +43,19 @@ class Manifest(unittest.TestCase):
             command = [sys.executable, str(Path(__file__).with_name('manifest.py').resolve()),
                        'test.img', '3.24.4', 'a'*40, 'b'*40, 'boot/probe.dtb']
             (root/'media/boot/probe.dtb').write_bytes(b'profile DTB')
+            notices = root/'media/licenses/rockpi4b-plus-firmware'
+            notices.mkdir(parents=True)
+            for leaf in ('NOTICE', 'LICENSE.rockchip', 'LICENSE.rkwifibt'):
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                (notices/leaf).write_text(leaf + '\n')
+            side = root/'test.THIRD-PARTY-NOTICES.txt'
+            side.write_bytes(b'incomplete')
+            self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+            side.write_text('NOTICE\nLICENSE.rockchip\nLICENSE.rkwifibt\n')
             r = subprocess.run(command, cwd=root, check=True, capture_output=True)
             data = json.loads(r.stdout)
+            self.assertEqual(set(data['license_files']), {str(p.relative_to(root/'media')) for p in notices.iterdir()})
+            self.assertEqual(data['notices']['sha256'], hashlib.sha256(side.read_bytes()).hexdigest())
             self.assertEqual(data['kernel_release'], '1-0-rockpi4')
             self.assertEqual(data['boot_files']['boot/probe.dtb']['sha256'],
                              hashlib.sha256(b'profile DTB').hexdigest())

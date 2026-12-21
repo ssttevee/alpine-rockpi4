@@ -27,7 +27,7 @@ def invoke(*args, script='build-release.sh', **env):
 
 class OfflineRelease(unittest.TestCase):
     packages = [('linux-rockpi4', '7.3.10-r0', 'aarch64'), ('u-boot-rockpi4', '2026.07-r2', 'aarch64'),
-                ('rockpi4b-plus-firmware', '1.0.0-r1', 'noarch'), ('rockpi4-tools', '0.4.0-r0', 'noarch'),
+                ('rockpi4b-plus-firmware', '1.0.0-r2', 'noarch'), ('rockpi4-tools', '0.4.0-r0', 'noarch'),
                 ('rockpi4b-plus-ucm', '1.0.0-r0', 'noarch')]
 
     def setUp(self):
@@ -194,7 +194,7 @@ class Release(unittest.TestCase):
                                    '--board-input', os.environ['TEST_INPUT'], '--input-manifest', str(manifest)]):
             workflow.main()
             target, = Path(tmp).iterdir()
-            self.assertEqual(len(list(target.iterdir())), 4)
+            self.assertEqual(len(list(target.iterdir())), 5)
             self.assertEqual(json.loads(next(target.glob('*.json')).read_text())['input_origin'], 'external')
             with patch('sys.argv', ['workflow.py', 'build', '3.24.4', '--output', tmp, '--kernel', 'current',
                                     '--revision', '3', '--save-input', tmp + '/cache']):
@@ -216,6 +216,12 @@ class Release(unittest.TestCase):
             out.mkdir()
             for p in manifest.parent.glob(base + '.*'):
                 shutil.copyfile(p, out / p.name)
+            notices = out / (base + '.THIRD-PARTY-NOTICES.txt')
+            saved = notices.read_bytes()
+            notices.write_bytes(saved[:-1])
+            with self.assertRaisesRegex(ValueError, 'firmware notices mismatch'):
+                workflow.finalize(out, base, record, original['image_source'])
+            notices.write_bytes(saved)
             workflow.finalize(out, base, record, original['image_source'])
             self.assertTrue((out / (name + '.img.gz')).exists())
             info = json.loads((out / (name + '.manifest.json')).read_text())

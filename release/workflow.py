@@ -125,12 +125,15 @@ def check_inputs(board, inputs, record, reference=None, *, with_tools=False):
 
 def finalize(out, base, record, source):
     name = record['artifact']
-    suffixes = ['.img.gz', '.manifest.json', '.img.sha256', '.img.gz.sha256']
+    suffixes = ['.img.gz', '.img.sha256', '.img.gz.sha256', '.THIRD-PARTY-NOTICES.txt', '.manifest.json']
     if (set(out.iterdir()) != {out / (base + suffix) for suffix in suffixes}
             or any(p.is_symlink() or not p.is_file() for p in out.iterdir())):
         raise ValueError('unexpected image output')
     path = out / (base + '.manifest.json')
     data = json.loads(path.read_text())
+    notices = out / (base + '.THIRD-PARTY-NOTICES.txt')
+    if not notices.stat().st_size or describe(notices) != data.get('notices'):
+        raise ValueError('firmware notices mismatch')
     resolved = record['resolution']
     release = resolved['linux-lts']['version'].replace('-r', '-') + '-rockpi4'
     if (data['alpine_version'] != resolved['version'] or data['architecture'] != resolved['arch']

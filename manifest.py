@@ -48,6 +48,12 @@ def main(image, version, aports, source, dtb):
         if digest(f) != info:
             raise SystemExit('compressed image does not match raw image')
     media = Path('media')
+    notices = [media / 'licenses/rockpi4b-plus-firmware' / leaf
+               for leaf in ('NOTICE', 'LICENSE.rockchip', 'LICENSE.rkwifibt')]
+    side = raw.with_suffix('.THIRD-PARTY-NOTICES.txt')
+    if (any(p.is_symlink() or not p.is_file() or not p.stat().st_size for p in notices + [side])
+            or side.read_bytes() != b''.join(p.read_bytes() for p in notices)):
+        raise SystemExit('missing or inconsistent firmware notices')
     config, = (media / 'boot').glob('config-*-rockpi4')
     packages = board_packages(Path('repo/aarch64'))
     files = [config, media / 'boot/rockpi4.scr', media / 'boot/vmlinuz-rockpi4',
@@ -60,6 +66,8 @@ def main(image, version, aports, source, dtb):
         'aports_commit': aports, 'image_source': source,
         'kernel_release': config.name[len('config-'):],
         'board_apks': {p.name: describe(p) for p in packages},
+        'license_files': {str(p.relative_to(media)): describe(p) for p in notices},
+        'notices': describe(side),
         'boot_files': {str(p.relative_to(media)): describe(p) for p in files},
         'image': info, 'compressed': describe(compressed),
     }, indent=2, sort_keys=True))

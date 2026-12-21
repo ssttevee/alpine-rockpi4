@@ -47,7 +47,7 @@ board-input/
   keys/                        # trusted APK signer public keys only, original names
   aarch64/
     linux-rockpi4-7.3.10-r0.apk
-    rockpi4b-plus-firmware-1.0.0-r1.apk
+    rockpi4b-plus-firmware-1.0.0-r2.apk
     u-boot-rockpi4-2026.07-r2.apk
 ```
 
@@ -63,6 +63,7 @@ The release selects the Alpine container branch, aports tag, main/community bran
 
 - `.img.gz` and `.img.gz.sha256`: bootable disk image and its compressed download checksum.
 - `.img.sha256`: checksum of the uncompressed 1 GiB image. Use this digest for the installer, not the download checksum.
+- `.THIRD-PARTY-NOTICES.txt`: board Bluetooth firmware attribution and terms. Keep this file with the image.
 - `.manifest.json`: image sizes and SHA-256 values, Alpine version, aports revision, kernel release, board package and boot file hashes. `image_source` identifies the mounted Git checkout (`-dirty` for local edits, `unknown` when unavailable). These records are not signatures. Keep them together: rebuilding the same version can produce different bytes.
 
 Only use `build.sh` inside the disposable builder: it installs tools and modifies the container's build configuration. No host signing key or block device is needed. `mkimage` signs the diskless APK index and modloop with a fresh disposable key. This is not secure boot or a durable release signature. Keep the input public keys from a trusted source and verify the output checksum separately.
@@ -122,4 +123,4 @@ Test on removable media first. Existing eMMC U-Boot can load an SD operating sys
 
 ## Licensing
 
-The original build tools and documentation are [MIT licensed](LICENSE). Upstream patches and third-party components retain their respective terms. This source project does not include the firmware binaries. The build fetches the Ampak Bluetooth patch from [Radxa](https://github.com/radxa/rkwifibt/tree/b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08/firmware/broadcom/AP6212A1/bt). Redistribution rights for that specific binary have not been established. Do not redistribute assembled images or firmware packages without resolving those terms and meeting the source and notice obligations of the included components.
+The original build tools and documentation are [MIT licensed](LICENSE). Third-party components retain their own terms. The firmware package fetches the unmodified AP6212A1 Bluetooth patch from [Radxa](https://github.com/radxa/rkwifibt/tree/b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08/firmware/broadcom/AP6212A1/bt). See the [release checklist](RELEASE.md#distribution) for licensing evidence, notices and source requirements. A successful build is not distribution clearance.
