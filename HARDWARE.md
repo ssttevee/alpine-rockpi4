@@ -18,6 +18,10 @@ Revision 2 (`9162b30`, packages `0c136fb`) was applied to a backup of the config
 
 The LBU setup preview recognized the SD boot partition. Previews for the existing persistent directories and empty overlay selection reported no changes. LBU status reported the new image signing public key alongside the previously trusted key. No LBU commit or key removal was performed. This test does not qualify fresh provisioning or the SD loader.
 
+### CLI persistence on revision 2
+
+In a subsequent test, `rockpi-config repositories add main --yes` and `rockpi-config lbu commit --yes` saved the Alpine 3.25 main URL. After a cold boot with Ethernet down, the live file and archived copy matched the URL. APK reported a DNS warning for the offline mirror. Removing the entry with `rockpi-config repositories remove main --yes`, committing again and cold-booting removed it from both locations. Repeating each change before saving reported no change. Both power-on captures showed successful modloop verification. The installed package inventory and fstab hashes stayed unchanged and the three ext4 binds passed verification. The new LBU archive retains both image public keys and the empty repositories.d directory; it is not a byte-for-byte rollback.
+
 ### RAM-only CLI and video checks on the upgraded SD system
 
 On the existing 7.3.10 SD boot, the signed 0.5.0-r0 tools from the revision 2 tools image were verified and run from tmpfs, temporarily covering the installed 0.4.0 helper directory. Thirteen JSON requests passed: info, pinout, persistence status and verification, interfaces list, audio status, storage status, LBU status and previews for LBU setup, hostname, Ethernet DHCP, OpenSSH and Chrony. The original mounts were verified again after removing the temporary helpers. The LBU archive and fstab digests remained unchanged. This did not test writing settings or booting revision 2.
