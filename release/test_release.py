@@ -13,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = '9fdbc207a83c5800d0df84c6cef6b79f62cc74b8'
+PIN = '7122d7642fe18b46518d6c60d0708464fcfb54e1'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -266,14 +266,14 @@ class Release(unittest.TestCase):
         result = invoke('--check', '--kernel', 'lts', '--revision', '2', ALPINE_VERSION='3.24.4')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['artifact'],
-                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img2')
+                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img2')
         for rev in ('../1', '02', '-1', '1\n'):
             self.assertNotEqual(invoke('--check', '--revision', rev).returncode, 0)
 
     def test_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img0').mkdir()
+            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img0').mkdir()
             # An occupied cache destination also prevents accidental compilation if naming changes.
             result = invoke('--output', directory, '--kernel', 'lts', '--revision', '0',
                             '--save-input', directory, '3.24.4')

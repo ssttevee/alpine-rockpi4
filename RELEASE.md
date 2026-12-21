@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `9fdbc207a83c5800d0df84c6cef6b79f62cc74b8` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `7122d7642fe18b46518d6c60d0708464fcfb54e1` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach 9fdbc207a83c5800d0df84c6cef6b79f62cc74b8
+git -C ../rockpi4-pinned checkout --detach 7122d7642fe18b46518d6c60d0708464fcfb54e1
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -13,7 +13,7 @@ export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```sh
 ./build-release.sh --check                     # resolve only; no compilation
 ./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.10-r0
-./build-release.sh 3.24.4                      # Alpine 3.24, native linux-lts 6.18.68-r0
+./build-release.sh 3.24.4                      # Alpine 3.24, native linux-lts 6.18.70-r0
 ./build-release.sh --kernel current 3.24.4     # optional override for 3.24 only
 ```
 

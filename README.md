@@ -20,7 +20,7 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 ```bash
 ./build-release.sh --check                 # verify the default release and kernel locks
 ./build-release.sh                         # Alpine 3.25.1, matching linux-lts 7.3.10
-./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.68
+./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.70
 ./build-release.sh --kernel current 3.24.4 # optional 7.3.10 with RK3399 HEVC decoding
 ```
 
@@ -35,7 +35,7 @@ Choose one build. Each stable release follows its own `linux-lts` version and pa
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected 9fdbc207a83c5800d0df84c6cef6b79f62cc74b8
+git -C ../alpine-linux-packages rev-parse HEAD # expected 7122d7642fe18b46518d6c60d0708464fcfb54e1
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
