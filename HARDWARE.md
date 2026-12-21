@@ -34,6 +34,10 @@ On the upgraded revision 2 microSD system, a 12-second awake RK808 alarm increme
 
 This does not test `mem`, which defaults to deep sleep on this build. The release kernel lacks `pm_test`. Do not assume deep resume works based on the s2idle result.
 
+### Installer refusal on a configured card
+
+On the modified revision 2 SD installation, `rockpi-config storage install check` with the trusted pristine image digest refused the source at the raw checksum comparison. No write was requested. The first GiB of eMMC had identical hashes before and after. This did not exercise the subsequent eMMC partition checks or a positive install. A partition creation preview also refused mounted data; adoption recognized the existing selection and made no changes.
+
 ### Earlier builds
 
 | Kernel | Boot path | What passed |
