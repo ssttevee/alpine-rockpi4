@@ -12,6 +12,12 @@ On a cold start, the installed eMMC loader selected SD. Linux `7.3.10-0-rockpi4`
 
 RAM probes verified Panfrost rendering, RGA, Hantro JPEG encoding, eight reference frames per hardware decoder (H.264, HEVC, VP8, VP9 and MPEG-2), and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and fetched the test archive. PCIe enumeration was the only missing check (suite exit 77). Wi-Fi and Bluetooth were enumerated only. The 7.3.9 throughput and suspend results do not transfer to this kernel.
 
+### RAM-only CLI and video checks on the upgraded SD system
+
+On the existing 7.3.10 SD boot, the signed 0.5.0-r0 tools from the revision 2 tools image were verified and run from tmpfs, temporarily covering the installed 0.4.0 helper directory. Thirteen JSON requests passed: info, pinout, persistence status and verification, interfaces list, audio status, storage status, LBU status and previews for LBU setup, hostname, Ethernet DHCP, OpenSSH and Chrony. The original mounts were verified again after removing the temporary helpers. The LBU archive and fstab digests remained unchanged. This did not test writing settings or booting revision 2.
+
+With 25 fps 1920×1080 inputs, the V4L2 stateless decoders delivered NV12 DMA-BUFs to Panfrost for offscreen EGL rendering. Each codec completed 960 frames with 8,640 RGB samples checked. HEVC reached 24.99 fps over 38.381 s and H.264 reached 24.98 fps over 38.389 s. Maximum reported CPU/GPU temperature was 57.222 °C. This tests paced offscreen rendering, not HDMI scanout, audio synchronization or long-term thermal behavior.
+
 ### Earlier builds
 
 | Kernel | Boot path | What passed |
