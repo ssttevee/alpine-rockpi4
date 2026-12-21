@@ -16,6 +16,7 @@ import export_update as export
 OFFSET = 32768 * 512
 CONFIG = 'boot/rockpi4.txt'
 RELEASE = '.alpine-release'
+LICENSE_PATHS = {n.lower(): n for n in export.LICENSE_DIRS | export.LICENSE_FILES}
 # Stock DTBs retired between the tested 6.18.68 and 7.3.9 images. Do not
 # silently delete a source-only DTB just because its suffix looks familiar.
 RETIRED = {
@@ -173,6 +174,8 @@ def inspect(work):
                 or any(not p or p.endswith('.') for p in name.split('/'))):
             raise ValueError(f'unsafe FAT path: {line!r}')
         seen.add(name.lower())
+        if LICENSE_PATHS.get(name.lower(), name) != name:
+            raise ValueError(f'noncanonical firmware license path: {name}')
         if name.lower() in ('.old', '.new'):
             raise ValueError('existing recovery data')
         if line.endswith('/'):
@@ -180,10 +183,15 @@ def inspect(work):
         else:
             with tempfile.TemporaryFile(dir=work) as data:
                 mtools(work, 'mcopy', '::/' + name, '-', stdout=data)
+                if name in export.LICENSE_FILES and not data.tell():
+                    raise ValueError(f'empty firmware license: {name}')
                 data.seek(0)
                 files[name] = hashlib.file_digest(data, 'sha256').hexdigest()
     if not listing.endswith('\n') or any('/' in n and n.rsplit('/', 1)[0] not in dirs for n in dirs | files.keys()):
         raise ValueError('incomplete FAT listing')
+    if (dirs & export.LICENSE_FILES or files.keys() & export.LICENSE_DIRS
+            or (export.LICENSE_ROOT in dirs and not export.LICENSE_FILES <= files.keys())):
+        raise ValueError('incomplete firmware licenses')
     return dirs, files
 
 
@@ -211,6 +219,9 @@ def apply(source, bundle, output, source_sha256, bundle_sha256):
         managed_dirs = {n for n in old_dirs if managed(n)}
         replace = {n: h for n, h in old.items() if managed_file(n)}
         validate(managed_dirs, replace)
+        # Shared license directories are never removed, even on downgrade.
+        for name in export.LICENSE_FILES & files.keys() & old.keys():
+            replace[name] = old[name]
         for n in replace.keys() - files.keys():
             if n.startswith('boot/dtbs-rockpi4/') and RETIRED.get(n) != replace[n]:
                 raise ValueError(f'unrecognized source-only DTB: {n}')
@@ -226,7 +237,7 @@ def apply(source, bundle, output, source_sha256, bundle_sha256):
             mtools(work, 'mdel', '::/' + n)
         for n in sorted(managed_dirs - dirs, reverse=True):
             mtools(work, 'mrd', '::/' + n)
-        for n in sorted(dirs - managed_dirs):
+        for n in sorted(dirs - old_dirs):
             mtools(work, 'mmd', '::/' + n)
         for n in files:
             mtools(work, 'mcopy', sources[n].name, '::/' + n)

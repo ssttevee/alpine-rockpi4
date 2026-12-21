@@ -105,6 +105,85 @@ class Stage(unittest.TestCase):
             f.seek(self.boot_end + 8192 * 512 - 4)
             f.write(b'tail')
 
+    def test_export_license_manifest(self):
+        kernel = '7.3.9-0-rockpi4'
+        fat = f'{self.output}@@{OFFSET}'
+        with self.output.open('wb') as out:
+            out.truncate(self.boot_end)
+        subprocess.run(['mformat', '-i', fat, '-F', '::'], check=True)
+        files = self.new | {export.LOADER: b'loader'}
+        for name in parents(files):
+            subprocess.run(['mmd', '-i', fat, '::/' + name], check=True)
+        for name, data in files.items():
+            put(fat, name, data)
+
+        def record(data):
+            return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+        boot = export.BOOT | {export.LOADER, 'boot/config-' + kernel}
+        info = dict(kernel_release=kernel, alpine_version='3.24.4',
+                    boot_files={n: record(files[n]) for n in boot})
+        notices = {n: n.encode() for n in export.LICENSE_FILES}
+        records = {n: record(data) for n, data in notices.items()}
+        target = self.bundle.with_suffix('.export')
+        export.archive(fat, info, target)
+        target.unlink()
+        with self.assertRaisesRegex(ValueError, 'license'):
+            export.archive(fat, dict(info, license_files=records), target)
+        for name in parents(notices):
+            subprocess.run(['mmd', '-i', fat, '::/' + name], check=True)
+        for name, data in notices.items():
+            put(fat, name, data)
+        name = export.LICENSE_ROOT + '/NOTICE'
+        for extra in ({}, {'license_files': {}}, {'license_files': records | {name: record(b'bad')}},
+                      {'license_files': records | {'extra': record(b'bad')}}):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, 'license'):
+                export.archive(fat, info | extra, target)
+            target.unlink(missing_ok=True)
+        export.archive(fat, dict(info, license_files=records), target)
+        with tarfile.open(target) as tar:
+            sums = tar.extractfile('SHA256SUMS').read()
+            for name, data in notices.items():
+                self.assertEqual(tar.extractfile(name).read(), data)
+                self.assertIn(f'{hashlib.sha256(data).hexdigest()}  {name}\n'.encode(), sums)
+
+    def test_add_licenses(self):
+        self.new.update({n: n.encode() for n in export.LICENSE_FILES})
+        bundle(self.bundle, self.new)
+        self.check_stage()
+
+    def add_notices(self):
+        self.keep.update({'licenses/local': b'local', export.LICENSE_ROOT + '/custom': b'custom'})
+        self.keep.update({n: b'old ' + n.encode() for n in export.LICENSE_FILES})
+        for name in sorted(export.LICENSE_DIRS):
+            subprocess.run(['mmd', '-i', self.fat, '::/' + name], check=True)
+        for name, data in self.keep.items():
+            if name.startswith('licenses/'):
+                put(self.fat, name, data)
+
+    def test_refresh_licenses(self):
+        self.add_notices()
+        for name in export.LICENSE_FILES:
+            self.keep.pop(name)
+            self.new[name] = b'new ' + name.encode()
+        bundle(self.bundle, self.new)
+        self.check_stage()
+
+    def test_legacy_bundle_preserves_licenses(self):
+        self.add_notices()
+        self.check_stage()
+
+    def test_bad_licenses(self):
+        notice = export.LICENSE_ROOT + '/NOTICE'
+        bundle(self.bundle, self.new | {notice: b'partial'})
+        self.reject('incomplete firmware licenses')
+        bundle(self.bundle, self.new)
+        self.add_notices()
+        put(self.fat, notice, b'')
+        self.reject('empty firmware license')
+        subprocess.run(['mdel', '-i', self.fat, '::/' + notice], check=True)
+        self.reject('incomplete firmware licenses')
+
     def test_stage_two_partitions(self):
         self.add_p2()
         self.check_stage()

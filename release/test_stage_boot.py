@@ -91,6 +91,19 @@ class Refresh(unittest.TestCase):
         subprocess.run(['mdel', '-i', self.fat, '::/' + LOOP], check=True)
         self.reject('incomplete release', source_hash=fixture.digest(self.source))
 
+    def test_firmware_notices(self):
+        for name in sorted(export.LICENSE_DIRS):
+            subprocess.run(['mmd', '-i', self.fat, '::/' + name], check=True)
+        for name in export.LICENSE_FILES:
+            fixture.put(self.fat, name, name.encode())
+        result = self.run_stage(source_hash=fixture.digest(self.source))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in export.LICENSE_FILES:
+            self.assertEqual(fixture.get(f'{self.output}@@{fixture.OFFSET}', name), name.encode())
+        self.output.unlink()
+        subprocess.run(['mdel', '-i', self.fat, '::/' + export.LICENSE_ROOT + '/NOTICE'], check=True)
+        self.reject('incomplete firmware licenses', source_hash=fixture.digest(self.source))
+
     def test_refresh_only_pair(self):
         (self.staged / fixture.CONFIG).write_bytes(b'not authenticated')
         result = self.run_stage()

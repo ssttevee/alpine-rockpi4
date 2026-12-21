@@ -29,6 +29,12 @@ Never extract before checking the external digest. Use a fresh directory, not th
 
 The kernel build config, shipped DTBs, and commented `boot/rockpi4.txt` template are release files, not user settings. No raw sectors, `u-boot/`, bootloader APK, user overlays, saved configurations, signing directory or host files are sourced. Preserve site-specific settings separately. This format does not upgrade the installed loader or guarantee compatibility with it.
 
+## Firmware notices
+
+New release images include exactly three nonempty files under FAT-root `licenses/rockpi4b-plus-firmware/`: `LICENSE.rockchip`, `LICENSE.rkwifibt` and `NOTICE`. The adjacent manifest lists their full relative FAT paths in a separate `license_files` object, each with `bytes` and `sha256`; `boot_files` is unchanged. The exporter checks all three records and includes the files in `SHA256SUMS`. Legacy releases omit both the license tree and `license_files`. Partial sets, unexpected release paths and manifest mismatches are rejected.
+
+`apply_update.py` adds or refreshes just these three files on a private image copy. A legacy bundle leaves existing notices intact. Other files in the installed license directories are preserved. `stage_boot.py` also preserves the notices. Both reject an incomplete installed firmware notice directory. If installing manually, copy the complete notice set when supplied; do not assume `setup-bootable` copies `licenses/`.
+
 ## Test
 
 ```sh
