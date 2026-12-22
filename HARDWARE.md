@@ -10,6 +10,10 @@ The revision 4 tools image (`5ec0ffc`, packages `0ca3f9b`, raw SHA-256 `f8793ba2
 
 After SD removal, power-on reset and SPL MMC1 led to Alpine 3.25.1, Linux 7.3.10-0-rockpi4 and a verified modloop. The eMMC CID matched; no SD device was present. Both repository and modloop came from the read-only eMMC FAT. HS400 enhanced strobe, six CPUs, tmpfs root and zero kernel taint were observed. The full image still matched, as did all eight boot files, three licensing files and two optional APKs. All six repaired firmware aliases resolved. Offline tools installation, interface listing and LBU setup preview passed. No configuration was committed in this test.
 
+### RC1 revision 4: offline persistence on eMMC
+
+On the same standalone board, `rockpi-config lbu setup --yes` and `rockpi-config apk-cache setup --yes` selected eMMC partition 1. After `apk --no-network cache download`, the CLI committed the overlay. The archived fstab, APK world and repository list matched the live files. A power-off and cold start without SD or Ethernet restored the same 43 installed package versions including `rockpi4-tools-0.5.0-r2`. The overlay and fstab hashes matched, the signed modloop verified and both setup previews reported already configured. Root remained tmpfs and the eMMC FAT was mounted read-only. This changed the installed FAT, not the release artifact or partition layout. All requested packages were on the local repository; this does not prove restoration of packages available only from cache.
+
 ### Factory GPT replacement and standalone eMMC boot
 
 A fresh ROCK Pi 4B+ with eight factory GPT partitions cold-booted revision 3 (`6ccbffc`, packages `bdba714`) from microSD with Maskrom held until TPL. The bundled 0.5.0-r1 installer refused the multi-partition target. After backing up the affected regions, the signed 0.5.0-r2 installer (`0ca3f9b`) was run from RAM with the same writer. Its layout digest matched an independent calculation over the backed-up tables and expected identities. With explicit replacement and backup GPT approval, the CLI verified the first GiB and cleared the final 33 sectors. Independent reads matched the raw image and zeroed tail.

@@ -20,4 +20,6 @@ Both destructive permissions are **off by default**. The r2 installer refuses ad
 
 [Revision 4](HARDWARE.md#rc1-revision-4-offline-installation-and-standalone-emmc) used its bundled r2 installer to replace a single-partition revision 3 installation. The full eMMC image matched the trusted digest after cold boot without SD. The signed index, modloop, firmware aliases and offline tools installation passed. Factory GPT replacement was tested separately with the signed r2 installer loaded in RAM on revision 3, not by overwriting a second factory board with revision 4.
 
+After configuring LBU and the APK cache on eMMC with the bundled CLI, a second cold boot without SD or Ethernet restored all 43 installed package versions and the saved fstab. No second partition was needed.
+
 On an earlier 7.3.10 SD upgrade, Wi-Fi and Bluetooth were enumerated only, and PCIe enumeration was missing. Earlier throughput and suspend results do not qualify this candidate.
