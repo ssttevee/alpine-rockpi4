@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ · 0.1.0-rc.1 (proposed)
 
-**Unpublished. Image revision 4 has not been qualified on hardware.** The proposed aarch64 image runs diskless Alpine 3.25.1 with the 7.3.10-r0 board kernel. Use the [release build prerequisites](RELEASE.md) and select revision 4 explicitly:
+**Unpublished. Revision 4 passed offline SD-to-eMMC installation and standalone boot.** The proposed aarch64 image runs diskless Alpine 3.25.1 with the 7.3.10-r0 board kernel. Use the [release build prerequisites](RELEASE.md) and select revision 4 explicitly:
 
 ```sh
 ./build-release.sh --with-tools --revision 4
@@ -18,6 +18,6 @@ Both destructive permissions are **off by default**. The r2 installer refuses ad
 
 ## What was tested
 
-[Revision 3](HARDWARE.md) cold-booted from microSD and standalone eMMC. Its bundled r1 installer refused the eight-partition factory GPT. The signed r2 installer ran **from RAM** to install revision 3; independent reads verified the image and cleared GPT tail. The installed image still contained r1. This did not test revision 4 or its bundled r2 installer.
+[Revision 4](HARDWARE.md#rc1-revision-4-offline-installation-and-standalone-emmc) used its bundled r2 installer to replace a single-partition revision 3 installation. The full eMMC image matched the trusted digest after cold boot without SD. The signed index, modloop, firmware aliases and offline tools installation passed. Factory GPT replacement was tested separately with the signed r2 installer loaded in RAM on revision 3, not by overwriting a second factory board with revision 4.
 
 On an earlier 7.3.10 SD upgrade, Wi-Fi and Bluetooth were enumerated only, and PCIe enumeration was missing. Earlier throughput and suspend results do not qualify this candidate.
