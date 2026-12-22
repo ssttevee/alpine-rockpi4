@@ -4,6 +4,12 @@ Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and
 
 ## Boot evidence
 
+### Factory GPT replacement and standalone eMMC boot
+
+A fresh ROCK Pi 4B+ with eight factory GPT partitions cold-booted revision 3 (`6ccbffc`, packages `bdba714`) from microSD with Maskrom held until TPL. The bundled 0.5.0-r1 installer refused the multi-partition target. After backing up the affected regions, the signed 0.5.0-r2 installer (`0ca3f9b`) was run from RAM with the same writer. Its layout digest matched an independent calculation over the backed-up tables and expected identities. With explicit replacement and backup GPT approval, the CLI verified the first GiB and cleared the final 33 sectors. Independent reads matched the raw image and zeroed tail.
+
+With SD removed, a normal power-on showed SPL MMC1, verified modloop and Alpine 3.25.1 on 7.3.10-0-rockpi4. The eMMC CID matched the installation target, HS400 enhanced strobe was active, and both the read-only boot repository and modloop came from eMMC. The raw image and cleared tail still matched. All eight boot-file hashes, three firmware notices and two optional APKs passed. The signed index verified and the bundled r1 tools installed offline in RAM. This was not a boot of an image containing r2.
+
 ### Alpine 3.25.1 microSD upgrade: 7.3.9 to 7.3.10
 
 The offline updater (`dca05c7`) applied an image built from `0f170e5` with packages `aca7803` to a full backup of a configured two-partition SD card. Only the FAT partition was written. Whole-card readback matched the staged copy, including the unchanged loader and ext4 partition. This was not an in-place `apk upgrade` or a fresh eMMC install.
