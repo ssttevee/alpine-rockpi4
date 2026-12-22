@@ -38,6 +38,10 @@ This does not test `mem`, which defaults to deep sleep on this build. The releas
 
 On the modified revision 2 SD installation, `rockpi-config storage install check` with the trusted pristine image digest refused the source at the raw checksum comparison. No write was requested. The first GiB of eMMC had identical hashes before and after. This did not exercise the subsequent eMMC partition checks or a positive install. A partition creation preview also refused mounted data; adoption recognized the existing selection and made no changes.
 
+### Physical ROCKDATA adoption with a simulated reinstall
+
+On the revision 2 SD system, the signed 0.5.0-r1 tools from revision 3 ran in RAM. The test unmounted the real ext4 data partition, checked it with `e2fsck -fn` and removed only the managed block from RAM fstab, retaining the stock UUID-based LBU entry. Inspection refused an unexpected backup file in the partition root. With it temporarily secured inside an existing tree, the CLI identified home, srv and data. Token-confirmed adoption restored the expected RAM fstab block. After explicit mounts, all three binds verified and test files retained their contents, inodes, ownership and permissions. Temporary files were removed, the backup restored and the original fstab and overlay hashes verified. No reinstall, LBU commit or reboot of the adopted configuration was performed.
+
 ### Earlier builds
 
 | Kernel | Boot path | What passed |
