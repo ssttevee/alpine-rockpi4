@@ -4,6 +4,12 @@ Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and
 
 ## Boot evidence
 
+### RC1 revision 5: distribution microSD
+
+The installed eMMC loader selected the revision 5 SD script on normal power-up (`f8e14d0`, raw SHA-256 `d4e0177e0fffa17ce90dbd69b99b8260c93d1463b96906b415d37d06a0793ed3`). Alpine 3.25.1 and 7.3.10 used the read-only SD repository and verified modloop. All eight boot files, three notices and two optional APKs matched. The eleven excluded firmware paths were absent, the five kernel drivers remained and six repaired aliases resolved. Offline tools, UCM and ALSA installation reached 52 packages. The bundled installer verified the raw SD image in check-only mode; eMMC was not written.
+
+RAM probes over Gigabit Ethernet verified Panfrost (120 offscreen 1024×1024 frames), RGA copies, Hantro JPEG encoding, eight reference frames per decoder (H.264, HEVC, VP8, VP9 and MPEG-2), and silent stereo PCM on both devices. The suite returned partial (77) solely because no PCIe endpoint was detected. This is not a standalone revision 5 eMMC boot or a test of the affected legacy peripherals.
+
 ### RC1 revision 4: offline installation and standalone eMMC
 
 The revision 4 tools image (`5ec0ffc`, packages `0ca3f9b`, raw SHA-256 `f8793ba2736e1d437e748ebe53db086673ec9c97fb4acccb284e21813deda015`) booted from SD via the installed revision 3 eMMC loader. With Ethernet down, Alpine installed the bundled `rockpi4-tools` 0.5.0-r2 into RAM. The CLI verified the pristine SD and replaced revision 3 on the same SLD32G eMMC. No external installer, factory override or backup GPT clearance was used. The writer and a separate direct read matched the raw digest. The final 33 sectors remained zero.
