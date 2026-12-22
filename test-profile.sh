@@ -18,6 +18,10 @@ done
 [ "$kernel_flavors" = rockpi4 ]
 [ "$kernel_cmdline" = 'console=tty1 console=ttyS2,1500000n8' ] || { echo 'Serial settings differ from RK3399 U-Boot' >&2; exit 1; }
 [ "$modloop_sign" = yes ]
+for fw in ath11k/QCA2066/hw2.1/Notice.txt.zst ath11k/QCA6698AQ/hw2.1/amss.bin.zst \
+          ath11k/QCA6698AQ/hw2.1/m3.bin.zst ath12k/QCC2072/hw1.0/Notice.txt.zst; do
+    printf '%s\n' $modloopfw | grep -Fxq "$fw" || { echo "Missing modloop target: $fw" >&2; exit 1; }
+done
 [ -z "$grub_mod" ] && [ -z "$uboot_install" ] || exit 1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

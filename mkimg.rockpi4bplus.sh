@@ -22,7 +22,13 @@ profile_rockpi4bplus() {
     initfs_features="base mmc phy scsi squashfs usb rockpi4"
     rockpi_boot_config
     modloop_addons=rockpi4b-plus-firmware
-    modloopfw="brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst
+    # WCN6855/nfa765 and WCN7850/ncm865 symlinks cross device directories.
+    # Request their real targets before update-kernel packs and signs modloop.
+    modloopfw="ath11k/QCA2066/hw2.1/Notice.txt.zst
+        ath11k/QCA6698AQ/hw2.1/amss.bin.zst
+        ath11k/QCA6698AQ/hw2.1/m3.bin.zst
+        ath12k/QCC2072/hw1.0/Notice.txt.zst
+        brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst
         brcm/brcmfmac43430-sdio.clm_blob.zst
         brcm/BCM43430A1.radxa,rockpi4b-plus.hcd"
@@ -35,6 +41,18 @@ profile_rockpi4bplus() {
         apks="$apks rockpi4-tools rockpi4b-plus-ucm alsa-utils"
     fi
 }
+
+# update-kernel only warns on a missing extra. Check the signed result read-only.
+verify_rockpi_firmware() (
+    unsquashfs -no-progress -d firmware-check "$1" modules/firmware/ath11k modules/firmware/ath12k || exit 1
+    cd firmware-check/modules/firmware || exit 1
+    for alias in ath11k/WCN6855/hw2.0/nfa765/Notice.txt.zst \
+        ath11k/WCN6855/hw2.0/nfa765/amss.bin.zst ath11k/WCN6855/hw2.0/nfa765/m3.bin.zst \
+        ath11k/WCN6855/hw2.1/nfa765/amss.bin.zst ath11k/WCN6855/hw2.1/nfa765/m3.bin.zst \
+        ath12k/WCN7850/hw2.0/ncm865/Notice.txt.zst; do
+        [ -L "$alias" ] && [ -s "$alias" ] || { echo "Missing or broken $alias" >&2; exit 1; }
+    done
+)
 
 section_rockpi_loader() {
     [ "$PROFILE" = rockpi4bplus ] || return 0

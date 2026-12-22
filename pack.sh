@@ -60,6 +60,7 @@ echo "e405bd94103430107f60083f71de4b8c1e2ac3fc54ecd7935f128bc22534aa60  unpack/l
 unsquashfs -cat "media/$mod" "modules/$bt" > modloop.hcd
 cmp "unpack/lib/$bt" modloop.hcd
 openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
+verify_rockpi_firmware "media/$mod"
 unsquashfs -l "media/$mod" > list
 for entry in "$release/modules.dep" "$release/kernel/sound/soc/codecs/snd-soc-es8316.ko" \
     "$release/kernel/sound/soc/generic/snd-soc-audio-graph-card.ko" firmware/regulatory.db \
