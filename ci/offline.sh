@@ -5,6 +5,7 @@ set -eu
 for file in *.sh ci/*.sh; do sh -n "$file"; done
 python3 -m py_compile *.py release/*.py
 python3 test-manifest.py -v
+sh test-distribution.sh
 # Only the simulated installer needs to see uid 0. No devices or capabilities.
 fakeroot python3 test-install.py -v
 

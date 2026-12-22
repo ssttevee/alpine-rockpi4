@@ -62,6 +62,8 @@ cmp "unpack/lib/$bt" modloop.hcd
 openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
 verify_rockpi_firmware "media/$mod"
 unsquashfs -l "media/$mod" > list
+. /project/distribution.sh
+verify_distribution
 for entry in "$release/modules.dep" "$release/kernel/sound/soc/codecs/snd-soc-es8316.ko" \
     "$release/kernel/sound/soc/generic/snd-soc-audio-graph-card.ko" firmware/regulatory.db \
     firmware/brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst \
