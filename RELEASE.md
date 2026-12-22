@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `bdba7148db0268287d2e4f438a1c4f5b01de722c` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach bdba7148db0268287d2e4f438a1c4f5b01de722c
+git -C ../rockpi4-pinned checkout --detach 0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 

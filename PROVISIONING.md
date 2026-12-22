@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ · Diskless Alpine from the CLI
 
-For the Alpine 3.25.1 **tools** release candidate with `rockpi4-tools` 0.5.0-r1. Start with a verified image on microSD or an already installed eMMC. The root filesystem runs in RAM. **You can save settings and packages without repartitioning.**
+For the Alpine 3.25.1 **tools** release candidate with `rockpi4-tools` 0.5.0-r2. Start with a verified image on microSD or an already installed eMMC. The root filesystem runs in RAM. **You can save settings and packages without repartitioning.**
 
 ## 1. Identify the running system
 

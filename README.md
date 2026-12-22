@@ -37,7 +37,7 @@ Choose one build. Each stable release follows its own `linux-lts` version and pa
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected bdba7148db0268287d2e4f438a1c4f5b01de722c
+git -C ../alpine-linux-packages rev-parse HEAD # expected 0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
