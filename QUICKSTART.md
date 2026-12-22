@@ -7,13 +7,13 @@ Start with microSD. **If you want to install to eMMC, do that before saving anyt
 Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar, Docker, network access and room to compile Linux. Follow [Release builds](RELEASE.md) to set `BOARD_REPO` to a clean local checkout at the required package commit. The assembler uses this image repository's committed HEAD. From its root:
 
 ```sh
-./build-release.sh --with-tools
+./build-release.sh --with-tools --revision 4
 ```
 
-The default is Alpine 3.25.1 with the 7.3.10 board kernel. The wrapper prints a new directory under `output/releases/`. Enter that directory. For the default revision, run:
+The default is Alpine 3.25.1 with the 7.3.10 board kernel. The wrapper prints a new directory under `output/releases/`. Enter that directory. For revision 4, run:
 
 ```sh
-stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0-tools
+stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img4-tools
 sha256sum -c "$stem.img.gz.sha256" &&
   gzip -dk "$stem.img.gz" &&
   sha256sum -c "$stem.img.sha256"
@@ -38,21 +38,40 @@ On fresh SD expect `/media/mmcblk1p1/apks` and `/media/mmcblk1p1/boot/modloop-ro
 
 **Back up eMMC first.** The write replaces the partition table, bootloader and first 1 GiB of the user area. It can make all previous data inaccessible and is not a secure erase. Keep stable power and the pristine recovery card. If the card was customized, write it afresh from the trusted image.
 
-Boot the pristine card read-only as above. Leave eMMC unmounted and idle, with no swap or other storage tasks. Transfer this checkout's `install-emmc.sh` separately to `/tmp` in RAM, for example over the console. Do not put it on the card. On the **ROCK Pi**, as root, enter the trusted raw digest when prompted:
+Boot the pristine card read-only as above. Leave eMMC unmounted and idle, with no swap or other storage tasks. On the **ROCK Pi**, install the tools from the SD repository into RAM. No separate script download is needed. Use `rockpi-config` → Storage → Install to eMMC for interactive guidance, or use the CLI below. Choose one path, not both.
 
 ```sh
+apk --no-network add rockpi4-tools
+apk info -v | grep -Fx rockpi4-tools-0.5.0-r2
 printf 'Raw image SHA-256: '; read -r raw_sha
-sh /tmp/install-emmc.sh "$raw_sha"
+rockpi-config storage install check "$raw_sha"
 ```
 
-Require `CHECK ONLY: no write requested`. Verify the displayed target `/dev/mmcblk0` and CID against the intended board's eMMC, not the source SD (`/dev/mmcblk1`). Stop on any uncertainty. **If GPT is detected**, the normal write refuses. Clearing the final 33 sectors requires separate approval; see [GPT safeguards](README.md#supervised-sd--emmc-provisioning). Never bypass a failed check.
+The default check refuses multi-partition layouts. **Only** if the reason is existing partitions and you intend to discard all of them, request a read-only review of the paired factory GPT:
 
-Only for a verified, expendable, non-GPT target, enter the confirmed eMMC CID to **start the write**:
+```sh
+rockpi-config storage install check "$raw_sha" --erase-existing
+```
+
+Require `CHECK ONLY: no write requested` from the applicable check. Verify `/dev/mmcblk0`, capacity and the target eMMC CID against the intended board, not the source SD (`/dev/mmcblk1`). Check all partition rows. Stop on any discrepancy. Do not automatically pipe check output into a write. Never delete partitions to get past a refusal.
+
+**Destructive: run only one matching command after verifying your backup.** For a non-GPT target accepted by the default check:
 
 ```sh
 printf 'Confirmed eMMC CID: '; read -r emmc_cid
-sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid"
+rockpi-config storage install write "$raw_sha" "$emmc_cid" --backup-confirmed
 ```
+
+For a reviewed multi-partition GPT only, independently approve clearing the final 33 sectors after image readback. Enter the layout digest from the reviewed `LAYOUT_SHA256=` line. This does not preserve a data partition.
+
+```sh
+printf 'Confirmed eMMC CID: '; read -r emmc_cid
+printf 'Reviewed layout SHA-256: '; read -r layout
+rockpi-config storage install write "$raw_sha" "$emmc_cid" --backup-confirmed \
+  --erase-existing "$layout" --clear-backup-gpt
+```
+
+For a single-partition GPT accepted by the default check, use the interactive installer instead. For any GPT require `Backup GPT cleared and verified: yes` as well as the exact raw image digest on readback.
 
 Do not interrupt. On failure or lost output, keep SD inserted and power on; establish the write state before any retry or reboot. After `READBACK VERIFIED`, run `poweroff`, wait for shutdown, disconnect power and remove SD. Cold-boot eMMC alone. Repeat the login, password and media checks; both paths should now start with `/media/mmcblk0p1/`.
 

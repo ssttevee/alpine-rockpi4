@@ -90,16 +90,17 @@ To revert, remove `hwclock` from `boot`, add `swclock` to `boot`, then run `lbu 
 
 ## Supervised SD → eMMC provisioning
 
-Use a pristine card written from this builder's **1 GiB** image. Do not add the installer to the FAT volume: that changes the digest. Compute `raw_sha` on the build host from the exact trusted artifact (`set -o pipefail; gzip -dc "$image" | sha256sum` in Bash). This is not the compressed `.sha256` sidecar. Transfer `install-emmc.sh` separately to RAM, e.g. `/tmp` via the bench console. It is not shipped on the image or invoked at boot.
+Use a pristine card written from this builder's **1 GiB** image. Follow the [tools image quick start](QUICKSTART.md) for offline installation, including the explicit factory GPT replacement procedure. Do not add files to the FAT volume. Use the trusted raw `.img.sha256` value, not the compressed image hash.
 
-On the ROCK Pi, boot from SD, confirm the eMMC is expendable and idle, retain recovery media, and use stable power. Run as root on Alpine, not on the management Pi. Enter the trusted digest, then compare the displayed target CID with the intended physical board. Only after explicit approval:
+On the ROCK Pi, boot from SD, confirm the eMMC is expendable and idle, retain recovery media, and use stable power. As root, install the utility in RAM and perform a read-only preflight:
 
 ```sh
-sh /tmp/install-emmc.sh "$raw_sha"                       # check only
-sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid"  # destructive
+apk --no-network add rockpi4-tools
+printf 'Raw image SHA-256: '; read -r raw_sha
+rockpi-config storage install check "$raw_sha"
 ```
 
-The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area. Existing data can become inaccessible. **This is not a secure erase.** If preflight identifies a valid GPT, the ordinary write refuses. Only if you also intend to erase the backup GPT at the end of the chip, use `sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid" --clear-backup-gpt` instead. Only paired, validated GPTs with 512-byte sectors and 128 entries of 128 bytes are supported. The additional 33 sectors are cleared after image readback. Stop on unsupported or ambiguous layouts. The integrated GPT cleanup has been tested on simulated media; the second physical board used a separate cleanup step.
+The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area. Existing data can become inaccessible. **This is not a secure erase.** GPT replacement requires separate approval for the final 33 sectors. Only paired, validated GPTs with 512-byte sectors and 128 entries of 128 bytes are supported. Stop on unsupported or ambiguous layouts. The underlying `install-emmc.sh` does not enforce the wrapper's multi-partition policy; do not call it directly to bypass a refusal. See [physical installation evidence](HARDWARE.md#factory-gpt-replacement-and-standalone-emmc-boot).
 
 This is a supervised tool for the stock, single-user diskless environment: never hot-swap media or start other storage tasks. Wait for `READBACK VERIFIED` before shutdown. On errors keep the SD inserted, inspect the failure, and do not automatically retry. After power-off remove SD to test eMMC by itself.
 
