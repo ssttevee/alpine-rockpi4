@@ -16,6 +16,7 @@ import export_update as export
 OFFSET = 32768 * 512
 CONFIG = 'boot/rockpi4.txt'
 RELEASE = '.alpine-release'
+LICENSE_PATHS = {n.lower(): n for n in export.LICENSE_DIRS | export.LICENSE_FILES}
 # Stock DTBs retired between the tested 6.18.68 and 7.3.9 images. Do not
 # silently delete a source-only DTB just because its suffix looks familiar.
 RETIRED = {
@@ -58,11 +59,25 @@ def boundaries(path):
         end = OFFSET + sectors * 512
         f.seek(OFFSET)
         fat = f.read(512)
-        if (mbr[510:] != b'\x55\xaa' or mbr[446] != 128 or mbr[450] != 12 or any(mbr[462:510])
+        if (mbr[510:] != b'\x55\xaa' or mbr[446] != 128 or mbr[450] != 12 or any(mbr[478:510])
                 or int.from_bytes(mbr[454:458], 'little') * 512 != OFFSET or not sectors
                 or end > size or size % 512 or fat[510:] != b'\x55\xaa' or fat[11:13] != b'\x00\x02'
                 or fat[82:90] != b'FAT32   ' or int.from_bytes(fat[32:36], 'little') != sectors):
             raise ValueError('unexpected FAT32 partition layout')
+        for offset in (512, size - 512):
+            f.seek(offset)
+            if f.read(8) == b'EFI PART':
+                raise ValueError('unexpected GPT partition header')
+        # A deployed backup may have a Linux partition from the FAT end to EOF.
+        if any(mbr[462:478]):
+            start = int.from_bytes(mbr[470:474], 'little')
+            length = int.from_bytes(mbr[474:478], 'little')
+            if (mbr[462] != 0 or mbr[466] != 0x83 or start * 512 != end
+                    or not length or (start + length) * 512 != size):
+                raise ValueError('unexpected second partition layout')
+            f.seek(end + 1024 + 56)  # s_magic in the ext4 superblock
+            if f.read(2) != b'\x53\xef':
+                raise ValueError('missing ext4 magic in second partition')
         f.seek(0)
         prefix = region(f, OFFSET)
         f.seek(end)
@@ -159,6 +174,8 @@ def inspect(work):
                 or any(not p or p.endswith('.') for p in name.split('/'))):
             raise ValueError(f'unsafe FAT path: {line!r}')
         seen.add(name.lower())
+        if LICENSE_PATHS.get(name.lower(), name) != name:
+            raise ValueError(f'noncanonical firmware license path: {name}')
         if name.lower() in ('.old', '.new'):
             raise ValueError('existing recovery data')
         if line.endswith('/'):
@@ -166,11 +183,21 @@ def inspect(work):
         else:
             with tempfile.TemporaryFile(dir=work) as data:
                 mtools(work, 'mcopy', '::/' + name, '-', stdout=data)
+                if name in export.LICENSE_FILES and not data.tell():
+                    raise ValueError(f'empty firmware license: {name}')
                 data.seek(0)
                 files[name] = hashlib.file_digest(data, 'sha256').hexdigest()
     if not listing.endswith('\n') or any('/' in n and n.rsplit('/', 1)[0] not in dirs for n in dirs | files.keys()):
         raise ValueError('incomplete FAT listing')
+    if (dirs & export.LICENSE_FILES or files.keys() & export.LICENSE_DIRS
+            or (export.LICENSE_ROOT in dirs and not export.LICENSE_FILES <= files.keys())):
+        raise ValueError('incomplete firmware licenses')
     return dirs, files
+
+
+def managed_file(name):
+    # Only regular files created by the menu; directories still need validation.
+    return managed(name) and not re.fullmatch(r'boot/rockpi4\.txt\.bak\.[A-Za-z0-9]{6}', name)
 
 
 def managed(name):
@@ -190,8 +217,11 @@ def apply(source, bundle, output, source_sha256, bundle_sha256):
         outside = boundaries(disk)
         old_dirs, old = inspect(work)
         managed_dirs = {n for n in old_dirs if managed(n)}
-        replace = {n: h for n, h in old.items() if managed(n)}
+        replace = {n: h for n, h in old.items() if managed_file(n)}
         validate(managed_dirs, replace)
+        # Shared license directories are never removed, even on downgrade.
+        for name in export.LICENSE_FILES & files.keys() & old.keys():
+            replace[name] = old[name]
         for n in replace.keys() - files.keys():
             if n.startswith('boot/dtbs-rockpi4/') and RETIRED.get(n) != replace[n]:
                 raise ValueError(f'unrecognized source-only DTB: {n}')
@@ -207,7 +237,7 @@ def apply(source, bundle, output, source_sha256, bundle_sha256):
             mtools(work, 'mdel', '::/' + n)
         for n in sorted(managed_dirs - dirs, reverse=True):
             mtools(work, 'mrd', '::/' + n)
-        for n in sorted(dirs - managed_dirs):
+        for n in sorted(dirs - old_dirs):
             mtools(work, 'mmd', '::/' + n)
         for n in files:
             mtools(work, 'mcopy', sources[n].name, '::/' + n)

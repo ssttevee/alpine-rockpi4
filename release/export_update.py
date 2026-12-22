@@ -17,12 +17,15 @@ INDEX = 'apks/aarch64/APKINDEX.tar.gz'
 DTB = 'boot/dtbs-rockpi4/rockchip/rk3399-rock-pi-4b-plus.dtb'
 SCRIPT = 'boot/rockpi4.scr'
 MARKER = 'apks/.boot_repository'
+LICENSE_ROOT = 'licenses/rockpi4b-plus-firmware'
+LICENSE_DIRS = {'licenses', LICENSE_ROOT}
+LICENSE_FILES = {LICENSE_ROOT + '/' + n for n in ('LICENSE.rockchip', 'LICENSE.rkwifibt', 'NOTICE')}
 BOOT = {INDEX, DTB, SCRIPT, 'boot/vmlinuz-rockpi4', 'boot/initramfs-rockpi4', 'boot/modloop-rockpi4'}
 
 
 def inventory(listing, release):
     """Validate literal FAT paths before passing any names to mcopy or tar."""
-    allowed = BOOT | {'boot.scr', '.alpine-release', MARKER, 'boot/rockpi4.txt',
+    allowed = BOOT | LICENSE_FILES | {'boot.scr', '.alpine-release', MARKER, 'boot/rockpi4.txt',
                       'boot/config-' + release, 'boot/System.map-' + release}
     dirs, files, seen = set(), set(), set()
     for line in listing.splitlines():
@@ -35,7 +38,8 @@ def inventory(listing, release):
         if line.endswith('/'):
             if name in ('u-boot', 'u-boot/rock-pi-4-rk3399'):
                 continue
-            if name not in ('boot', 'boot/overlays', 'apks', 'apks/aarch64', 'boot/dtbs-rockpi4') and not name.startswith('boot/dtbs-rockpi4/'):
+            if (name not in LICENSE_DIRS and name not in ('boot', 'boot/overlays', 'apks', 'apks/aarch64', 'boot/dtbs-rockpi4')
+                    and not name.startswith('boot/dtbs-rockpi4/')):
                 raise ValueError(f'unexpected directory: {name}')
             dirs.add(name)
         elif name != LOADER:
@@ -46,6 +50,8 @@ def inventory(listing, release):
     for name in dirs | files:
         if '/' in name and name.rsplit('/', 1)[0] not in dirs:
             raise ValueError(f'missing parent: {name}')
+    if dirs & LICENSE_DIRS and not LICENSE_FILES <= files:
+        raise ValueError('incomplete firmware licenses')
     return dirs, files
 
 
@@ -87,6 +93,12 @@ def archive(fat, info, target):
         raise ValueError('unexpected manifest boot paths')
     listing = subprocess.check_output(['mdir', '-i', fat, '-a', '-b', '-s', '::/']).decode('ascii')
     dirs, files = inventory(listing, release)
+    if 'license_files' in info or files & LICENSE_FILES:
+        licenses = info.get('license_files')
+        if not isinstance(licenses, dict) or set(licenses) != LICENSE_FILES or not LICENSE_FILES <= files:
+            raise ValueError('manifest license_files must match firmware licenses')
+        records = records | licenses
+        expected |= LICENSE_FILES
     missing = (expected | {'.alpine-release', 'boot.scr', MARKER}) - files
     if missing or not any(n.endswith('.apk') for n in files):
         raise ValueError(f'incomplete boot source or APK repository: {sorted(missing)}')

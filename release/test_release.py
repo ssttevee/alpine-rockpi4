@@ -1,9 +1,11 @@
 """Integration tests: BOARD_REPO must point to a clean pinned checkout."""
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import shutil
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = '9a8c1aef17489c8efb9d4770ac53f971dc324143'
+PIN = '0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -23,12 +25,130 @@ def invoke(*args, script='build-release.sh', **env):
                           env={**clean, 'BOARD_REPO': str(BOARD), **env})
 
 
+class OfflineRelease(unittest.TestCase):
+    packages = [('linux-rockpi4', '7.3.10-r0', 'aarch64'), ('u-boot-rockpi4', '2026.07-r2', 'aarch64'),
+                ('rockpi4b-plus-firmware', '1.0.0-r2', 'noarch'), ('rockpi4-tools', '0.5.0-r2', 'noarch'),
+                ('rockpi4b-plus-ucm', '1.0.0-r0', 'noarch')]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.board = self.root / 'board'
+        (self.board / 'rockpi4').mkdir(parents=True)
+        self.resolution = dict(version='3.25.1', arch='aarch64', branch='3.25',
+                               **{'linux-lts': {'version': '7.3.10-r0'}})
+        for name, version, _ in self.packages[1:]:
+            recipe = self.board / 'rockpi4' / name / 'APKBUILD'
+            recipe.parent.mkdir()
+            ver, rel = version.split('-r')
+            recipe.write_text(f'pkgver={ver}\npkgrel={rel}\n')
+        # Exercise Bash dispatch, not Docker/apk cryptography.
+        (self.board / 'rockpi4/build.sh').write_text('check_export() { test "$kernel_version" = 7.3.10-r0 || return 19; echo "$1" > count; }\n')
+
+    def inputs(self, count):
+        folder = self.root / f'inputs{count}'
+        for sub in ('aarch64', 'keys'):
+            (folder / sub).mkdir(parents=True)
+        for name, version, arch in self.packages[:count]:
+            key = name + '.rsa.pub'
+            (folder / 'keys' / key).write_text('-----BEGIN PUBLIC KEY-----\nYQ==\n-----END PUBLIC KEY-----\n')
+            info = f'pkgname = {name}\npkgver = {version}\narch = {arch}\n'.encode()
+            with tarfile.open(folder / 'aarch64' / f'{name}-{version}.apk', 'w:gz') as apk:
+                apk.addfile(tarfile.TarInfo('.SIGN.RSA.' + key))
+                meta = tarfile.TarInfo('.PKGINFO')
+                meta.size = len(info)
+                apk.addfile(meta, io.BytesIO(info))
+        manifest = self.root / f'{count}.json'
+        manifest.write_text(json.dumps(dict(alpine_version='3.25.1', architecture='aarch64',
+            board_apks={p.name: workflow.describe(p) for p in (folder / 'aarch64').iterdir()},
+            public_keys={p.name: workflow.describe(p) for p in (folder / 'keys').iterdir()})))
+        return ['--board-input', folder, '--input-manifest', manifest]
+
+    def test_exact_input_sets(self):
+        for count, flags, wrong in [(3, [], ['--with-tools']), (5, ['--with-tools'], [])]:
+            inputs = self.inputs(count)
+            record = json.loads(self.run_build('--check', *flags, *inputs))
+            expected = json.loads(inputs[-1].read_text())
+            for field in ('public_keys', 'board_apks'):
+                self.assertEqual(record[field], expected[field])
+            self.assertEqual((self.board / 'count').read_text().strip(), str(count))
+            with self.assertRaisesRegex(ValueError, 'unexpected board input'):
+                self.run_build('--check', *wrong, *inputs)
+
+    def test_tools_reject_changed_key(self):
+        inputs = self.inputs(5)
+        key = inputs[1] / 'keys/rockpi4-tools.rsa.pub'
+        key.write_text(key.read_text().replace('YQ==', 'Yg=='))
+        with self.assertRaisesRegex(ValueError, 'trusted input manifest mismatch'):
+            self.run_build('--check', '--with-tools', *inputs)
+
+    def test_tools_require_successful_verification(self):
+        inputs = self.inputs(5)
+        (self.board / 'rockpi4/build.sh').write_text('check_export() { return 17; }\n')
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.run_build('--check', '--with-tools', *inputs)
+        self.assertEqual(failure.exception.returncode, 17)
+
+    def test_source_build_and_archive(self):
+        for count in (3, 5):
+            self.inputs(count)
+        with (self.board / 'rockpi4/build.sh').open('a') as script:
+            script.write('''if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    case ${ROCKPI4_WITH_TOOLS:-0} in
+        0) cp -R ../inputs3 "$1" ;;
+        1) cp -R ../inputs5 "$1" ;;
+        *) exit 2 ;;
+    esac
+fi
+''')
+        run = subprocess.run
+
+        def dispatch(command, **opts):
+            if command == ['sh', './run-in-container.sh']:
+                return  # No image assembly in the offline suite.
+            return run(command, **opts)
+
+        # CI unpacks a source tar without .git; clone a real disposable commit.
+        project = self.root / 'source'
+        subprocess.run(['git', 'init', '-q', project], check=True)
+        subprocess.run(['git', '-C', project, '-c', 'user.name=Fixture', '-c',
+                        'user.email=fixture@example.invalid', 'commit', '-q', '--allow-empty',
+                        '-m', 'Offline release fixture'], check=True)
+        with patch.object(workflow, 'ROOT', project), patch.object(subprocess, 'run', dispatch), \
+                patch.object(workflow, 'finalize'):
+            for count, flags in [(3, []), (5, ['--with-tools'])]:
+                cache = self.root / f'cache{count}'
+                with patch.dict(os.environ, ROCKPI4_WITH_TOOLS='0' if flags else '1'):
+                    self.run_build('--output', self.root, '--save-input', cache, *flags)
+                self.assertEqual((self.board / 'count').read_text().strip(), str(count))
+                for folder in ('aarch64', 'keys'):
+                    expected = self.root / f'inputs{count}' / folder
+                    self.assertEqual({p.name: p.read_bytes() for p in (cache / folder).iterdir()},
+                                     {p.name: p.read_bytes() for p in expected.iterdir()})
+
+    def run_build(self, *args):
+        with patch('sys.argv', ['workflow.py', 'build', *map(str, args)]), \
+                patch.object(workflow, 'checkout', return_value=self.board), \
+                patch.object(workflow, 'resolve', return_value=dict(resolution=self.resolution)), \
+                patch('builtins.print') as output:
+            workflow.main()
+            return output.call_args.args[0]
+
+    def test_explicit_tools_suffix(self):
+        stem = 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img2'
+        with patch.dict(os.environ, ROCKPI4_WITH_TOOLS='1'):
+            for flags, suffix in [([], ''), (['--with-tools'], '-tools')]:
+                data = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', *flags))
+                self.assertEqual(data['artifact'], stem + suffix)
+
+
 class Release(unittest.TestCase):
     def test_default(self):
         result = invoke('--check')
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0')
+        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0')
         self.assertEqual(data['resolution'], json.loads((BOARD / 'rockpi4/alpine-3.25.lock.json').read_text()))
         rejected = invoke('--check', '--kernel', 'current')
         self.assertNotEqual(rejected.returncode, 0)
@@ -74,7 +194,7 @@ class Release(unittest.TestCase):
                                    '--board-input', os.environ['TEST_INPUT'], '--input-manifest', str(manifest)]):
             workflow.main()
             target, = Path(tmp).iterdir()
-            self.assertEqual(len(list(target.iterdir())), 4)
+            self.assertEqual(len(list(target.iterdir())), 5)
             self.assertEqual(json.loads(next(target.glob('*.json')).read_text())['input_origin'], 'external')
             with patch('sys.argv', ['workflow.py', 'build', '3.24.4', '--output', tmp, '--kernel', 'current',
                                     '--revision', '3', '--save-input', tmp + '/cache']):
@@ -96,6 +216,12 @@ class Release(unittest.TestCase):
             out.mkdir()
             for p in manifest.parent.glob(base + '.*'):
                 shutil.copyfile(p, out / p.name)
+            notices = out / (base + '.THIRD-PARTY-NOTICES.txt')
+            saved = notices.read_bytes()
+            notices.write_bytes(saved[:-1])
+            with self.assertRaisesRegex(ValueError, 'firmware notices mismatch'):
+                workflow.finalize(out, base, record, original['image_source'])
+            notices.write_bytes(saved)
             workflow.finalize(out, base, record, original['image_source'])
             self.assertTrue((out / (name + '.img.gz')).exists())
             info = json.loads((out / (name + '.manifest.json')).read_text())
@@ -140,14 +266,14 @@ class Release(unittest.TestCase):
         result = invoke('--check', '--kernel', 'lts', '--revision', '2', ALPINE_VERSION='3.24.4')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['artifact'],
-                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img2')
+                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img2')
         for rev in ('../1', '02', '-1', '1\n'):
             self.assertNotEqual(invoke('--check', '--revision', rev).returncode, 0)
 
     def test_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.68-r0-img0').mkdir()
+            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img0').mkdir()
             # An occupied cache destination also prevents accidental compilation if naming changes.
             result = invoke('--output', directory, '--kernel', 'lts', '--revision', '0',
                             '--save-input', directory, '3.24.4')
@@ -159,7 +285,7 @@ class Release(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertEqual(data.get('board_commit'), PIN)
-        self.assertEqual(data['resolution']['linux-lts']['version'], '7.3.9-r0')
+        self.assertEqual(data['resolution']['linux-lts']['version'], '7.3.10-r0')
         self.assertEqual(data['kernel_track'], 'current')
 
 

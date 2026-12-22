@@ -29,11 +29,18 @@ chown builder mkwork mkout repo/aarch64
 install -m644 /project/mkimg.rockpi4bplus.sh /home/builder/.mkimage/
 install -m644 /input/keys/*.rsa.pub /usr/share/apk/keys/aarch64/
 # Only trust the input keys in the target staging root, not the host tools.
-for pkg in linux-rockpi4 rockpi4b-plus-firmware u-boot-rockpi4; do
-    set -- /input/aarch64/"$pkg"-[0-9]*.apk
-    [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "Need exactly one $pkg APK" >&2; exit 1; }
-    apk --keys-dir /input/keys verify "$1"
-    install -m644 "$1" repo/aarch64/
+ROCKPI_OFFLINE=$(python3 /project/manifest.py --inputs /input/aarch64)
+export ROCKPI_OFFLINE
+for file in /input/aarch64/*.apk; do
+    install -m644 "$file" repo/aarch64/
+    staged=repo/aarch64/${file##*/}
+    apk --keys-dir /input/keys verify "$staged"
+    # Check each signed identity separately so even swapped files fail.
+    apk --keys-dir /input/keys index -o single.tar.gz "$staged"
+    identity=$(tar xOzf single.tar.gz APKINDEX | awk -F: '
+        /^P:/ {name=$2} /^V:/ {version=$2} /^A:/ {arch=$2}
+        END {if (arch != "aarch64" && arch != "noarch") exit 1; print name "-" version ".apk"}')
+    [ "$identity" = "${file##*/}" ] || { echo "Wrong APK identity: $file" >&2; exit 1; }
 done
 export PACKAGER='Rocklab <image@rocklab.invalid>'
 apk --keys-dir /input/keys index --rewrite-arch aarch64 -o repo/aarch64/APKINDEX.tar.gz repo/aarch64/*.apk
@@ -62,8 +69,14 @@ su builder -c '
     export PACKAGER_PRIVKEY
     cd aports/scripts
     sh /project/test-builder.sh
-    exec ./mkimage.sh --tag "$ALPINE_VERSION" --arch aarch64 --profile rockpi4bplus \
+    exec env ROCKPI_OFFLINE="${ROCKPI_OFFLINE:?}" ./mkimage.sh --tag "$ALPINE_VERSION" --arch aarch64 --profile rockpi4bplus \
     --repository "$base/main" --repository "$base/community" --repository "$work/repo" \
     --workdir "$work/mkwork" --outdir "$work/mkout"'
 tar xzf "mkout/$name.tar.gz" -C media
+if [ "$ROCKPI_OFFLINE" = yes ]; then
+    for file in repo/aarch64/rockpi4-tools-*.apk repo/aarch64/rockpi4b-plus-ucm-*.apk; do
+        cmp "$file" "media/apks/aarch64/${file##*/}"
+    done
+    test -s media/apks/aarch64/alsa-utils-[0-9]*.apk
+fi
 sh /project/pack.sh "$name" "$pub"

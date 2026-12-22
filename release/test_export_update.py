@@ -21,6 +21,20 @@ class Inventory(unittest.TestCase):
                 update.inventory('::/' + name + '\n', '1-0-rockpi4')
 
 
+    def test_licenses(self):
+        root = 'licenses/rockpi4b-plus-firmware'
+        files = {root + '/' + n for n in ('LICENSE.rockchip', 'LICENSE.rkwifibt', 'NOTICE')}
+        dirs = {'licenses', root}
+        prefix = ''.join(f'::/{n}/\n' for n in dirs)
+
+        def inventory(names):
+            return update.inventory(prefix + ''.join(f'::/{n}\n' for n in names), '1-0-rockpi4')
+
+        self.assertEqual(inventory(files), (dirs, files))
+        for invalid in [set(), files | {root + '/extra'}, *(files - {n} for n in files)]:
+            with self.subTest(names=invalid), self.assertRaises(ValueError):
+                inventory(invalid)
+
     def test_layout(self):
         listing = '::/boot/\n::/boot/rockpi4.scr\n::/u-boot/\n::/' + update.LOADER + '\n'
         self.assertEqual(update.inventory(listing, '1-0-rockpi4'), ({'boot'}, {'boot/rockpi4.scr'}))
@@ -71,7 +85,10 @@ class Inventory(unittest.TestCase):
                 self.assertEqual(len(names), len(members))
                 self.assertTrue(all(m.isdir() or m.isfile() for m in members))
                 self.assertTrue(all(n in ('.alpine-release', 'boot.scr', 'SHA256SUMS', 'boot', 'apks')
+                                    or n in update.LICENSE_DIRS | update.LICENSE_FILES
                                     or n.startswith(('boot/', 'apks/')) for n in names))
+                if names & update.LICENSE_DIRS:
+                    self.assertTrue(update.LICENSE_DIRS | update.LICENSE_FILES <= names)
                 self.assertTrue({'boot.scr', '.alpine-release', 'apks/.boot_repository',
                                  'boot/rockpi4.scr', 'boot/modloop-rockpi4', 'apks/aarch64/APKINDEX.tar.gz'} <= names)
                 self.assertTrue(any(n.endswith('.apk') for n in names))

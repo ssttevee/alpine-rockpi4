@@ -43,8 +43,19 @@ class Manifest(unittest.TestCase):
             command = [sys.executable, str(Path(__file__).with_name('manifest.py').resolve()),
                        'test.img', '3.24.4', 'a'*40, 'b'*40, 'boot/probe.dtb']
             (root/'media/boot/probe.dtb').write_bytes(b'profile DTB')
+            notices = root/'media/licenses/rockpi4b-plus-firmware'
+            notices.mkdir(parents=True)
+            for leaf in ('NOTICE', 'LICENSE.rockchip', 'LICENSE.rkwifibt'):
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                (notices/leaf).write_text(leaf + '\n')
+            side = root/'test.THIRD-PARTY-NOTICES.txt'
+            side.write_bytes(b'incomplete')
+            self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+            side.write_text('NOTICE\nLICENSE.rockchip\nLICENSE.rkwifibt\n')
             r = subprocess.run(command, cwd=root, check=True, capture_output=True)
             data = json.loads(r.stdout)
+            self.assertEqual(set(data['license_files']), {str(p.relative_to(root/'media')) for p in notices.iterdir()})
+            self.assertEqual(data['notices']['sha256'], hashlib.sha256(side.read_bytes()).hexdigest())
             self.assertEqual(data['kernel_release'], '1-0-rockpi4')
             self.assertEqual(data['boot_files']['boot/probe.dtb']['sha256'],
                              hashlib.sha256(b'profile DTB').hexdigest())
@@ -53,6 +64,27 @@ class Manifest(unittest.TestCase):
             self.assertEqual(data['compressed']['bytes'], (root/'test.img.gz').stat().st_size)
             self.assertEqual(data['aports_commit'], 'a'*40)
             self.assertEqual(data['image_source'], 'b'*40)
+            repo = root/'repo/aarch64'
+            tools = repo/'rockpi4-tools-0.3.0-r0.apk'
+            ucm = repo/'rockpi4b-plus-ucm-1-r0.apk'
+            for extra in (tools, ucm, repo/'linux-rockpi4-2-r0.apk', repo/'other-1-r0.apk'):
+                extra.write_bytes(b'extra')
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                extra.unlink()
+            tools.write_bytes(b'tools')
+            ucm.write_bytes(b'ucm')
+            result = subprocess.run(command, cwd=root, capture_output=True, check=True)
+            self.assertEqual(set(json.loads(result.stdout)['board_apks']),
+                             set(data['board_apks']) | {tools.name, ucm.name})
+            for wrong in ('other-1-r0.apk', 'rockpi4-tools-2-r0.apk', 'rockpi4b-plus-ucm-bad.apk'):
+                moved = ucm.rename(repo/wrong)
+                self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+                moved.rename(ucm)
+            ucm.unlink()
+            ucm.symlink_to(tools)
+            self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+            ucm.unlink()
+            tools.unlink()
             (root/'test.img.gz').write_bytes(gzip.compress(b'different'))
             self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
 

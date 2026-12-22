@@ -1,8 +1,64 @@
 # ROCK Pi 4B+ hardware and boot notes
 
-Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.9. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
+Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.10. The 7.3.9 tests below do not qualify 7.3.10. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
 
 ## Boot evidence
+
+### RC1 revision 4: offline installation and standalone eMMC
+
+The revision 4 tools image (`5ec0ffc`, packages `0ca3f9b`, raw SHA-256 `f8793ba2736e1d437e748ebe53db086673ec9c97fb4acccb284e21813deda015`) booted from SD via the installed revision 3 eMMC loader. With Ethernet down, Alpine installed the bundled `rockpi4-tools` 0.5.0-r2 into RAM. The CLI verified the pristine SD and replaced revision 3 on the same SLD32G eMMC. No external installer, factory override or backup GPT clearance was used. The writer and a separate direct read matched the raw digest. The final 33 sectors remained zero.
+
+After SD removal, power-on reset and SPL MMC1 led to Alpine 3.25.1, Linux 7.3.10-0-rockpi4 and a verified modloop. The eMMC CID matched; no SD device was present. Both repository and modloop came from the read-only eMMC FAT. HS400 enhanced strobe, six CPUs, tmpfs root and zero kernel taint were observed. The full image still matched, as did all eight boot files, three licensing files and two optional APKs. All six repaired firmware aliases resolved. Offline tools installation, interface listing and LBU setup preview passed. No configuration was committed in this test.
+
+### RC1 revision 4: offline persistence on eMMC
+
+On the same standalone board, `rockpi-config lbu setup --yes` and `rockpi-config apk-cache setup --yes` selected eMMC partition 1. After `apk --no-network cache download`, the CLI committed the overlay. The archived fstab, APK world and repository list matched the live files. A power-off and cold start without SD or Ethernet restored the same 43 installed package versions including `rockpi4-tools-0.5.0-r2`. The overlay and fstab hashes matched, the signed modloop verified and both setup previews reported already configured. Root remained tmpfs and the eMMC FAT was mounted read-only. This changed the installed FAT, not the release artifact or partition layout. All requested packages were on the local repository; this does not prove restoration of packages available only from cache.
+
+### Factory GPT replacement and standalone eMMC boot
+
+A fresh ROCK Pi 4B+ with eight factory GPT partitions cold-booted revision 3 (`6ccbffc`, packages `bdba714`) from microSD with Maskrom held until TPL. The bundled 0.5.0-r1 installer refused the multi-partition target. After backing up the affected regions, the signed 0.5.0-r2 installer (`0ca3f9b`) was run from RAM with the same writer. Its layout digest matched an independent calculation over the backed-up tables and expected identities. With explicit replacement and backup GPT approval, the CLI verified the first GiB and cleared the final 33 sectors. Independent reads matched the raw image and zeroed tail.
+
+With SD removed, a normal power-on showed SPL MMC1, verified modloop and Alpine 3.25.1 on 7.3.10-0-rockpi4. The eMMC CID matched the installation target, HS400 enhanced strobe was active, and both the read-only boot repository and modloop came from eMMC. The raw image and cleared tail still matched. All eight boot-file hashes, three firmware notices and two optional APKs passed. The signed index verified and the bundled r1 tools installed offline in RAM. This was not a boot of an image containing r2.
+
+### Alpine 3.25.1 microSD upgrade: 7.3.9 to 7.3.10
+
+The offline updater (`dca05c7`) applied an image built from `0f170e5` with packages `aca7803` to a full backup of a configured two-partition SD card. Only the FAT partition was written. Whole-card readback matched the staged copy, including the unchanged loader and ext4 partition. This was not an in-place `apk upgrade` or a fresh eMMC install.
+
+On a cold start, the installed eMMC loader selected SD. Linux `7.3.10-0-rockpi4` and `rockpi4-tools-0.4.0-r0` booted offline with the original LBU and fstab hashes, all eight release boot-file hashes, signed modloop verification and working `/home`, `/data` and `/srv` ext4 binds. No overlays were enabled. The eMMC boot region retained its prior hash.
+
+RAM probes verified Panfrost rendering, RGA, Hantro JPEG encoding, eight reference frames per hardware decoder (H.264, HEVC, VP8, VP9 and MPEG-2), and silent stereo PCM on both cards. Ethernet negotiated 1 Gbit/s and fetched the test archive. PCIe enumeration was the only missing check (suite exit 77). Wi-Fi and Bluetooth were enumerated only. The 7.3.9 throughput and suspend results do not transfer to this kernel.
+
+### Offline microSD upgrade to rockpi4-tools 0.5.0
+
+Revision 2 (`9162b30`, packages `0c136fb`) was applied to a backup of the configured 7.3.10 SD card. Only the FAT partition was written. Full-card readback matched the candidate; the original raw loader and ext4 data partition were preserved. On power-on, eMMC U-Boot selected SD and modloop verification passed. With Ethernet down, the installed `rockpi4-tools-0.5.0-r0` verified `/home`, `/data` and `/srv` on the SD ext4 partition. All eight boot files, three firmware notices, the tools APK and the original LBU archive matched expected digests. The fstab and first GiB of eMMC also retained their hashes.
+
+The LBU setup preview recognized the SD boot partition. Previews for the existing persistent directories and empty overlay selection reported no changes. LBU status reported the new image signing public key alongside the previously trusted key. No LBU commit or key removal was performed. This test does not qualify fresh provisioning or the SD loader.
+
+### CLI persistence on revision 2
+
+In a subsequent test, `rockpi-config repositories add main --yes` and `rockpi-config lbu commit --yes` saved the Alpine 3.25 main URL. After a cold boot with Ethernet down, the live file and archived copy matched the URL. APK reported a DNS warning for the offline mirror. Removing the entry with `rockpi-config repositories remove main --yes`, committing again and cold-booting removed it from both locations. Repeating each change before saving reported no change. Both power-on captures showed successful modloop verification. The installed package inventory and fstab hashes stayed unchanged and the three ext4 binds passed verification. The new LBU archive retains both image public keys and the empty repositories.d directory; it is not a byte-for-byte rollback.
+
+### RAM-only CLI and video checks on the upgraded SD system
+
+On the existing 7.3.10 SD boot, the signed 0.5.0-r0 tools from the revision 2 tools image were verified and run from tmpfs, temporarily covering the installed 0.4.0 helper directory. Thirteen JSON requests passed: info, pinout, persistence status and verification, interfaces list, audio status, storage status, LBU status and previews for LBU setup, hostname, Ethernet DHCP, OpenSSH and Chrony. The original mounts were verified again after removing the temporary helpers. The LBU archive and fstab digests remained unchanged. This did not test writing settings or booting revision 2.
+
+With 25 fps 1920×1080 inputs, the V4L2 stateless decoders delivered NV12 DMA-BUFs to Panfrost for offscreen EGL rendering. Each codec completed 960 frames with 8,640 RGB samples checked. HEVC reached 24.99 fps over 38.381 s and H.264 reached 24.98 fps over 38.389 s. Maximum reported CPU/GPU temperature was 57.222 °C. This tests paced offscreen rendering, not HDMI scanout, audio synchronization or long-term thermal behavior.
+
+### RTC and suspend-to-idle on 7.3.10
+
+On the upgraded revision 2 microSD system, a 12-second awake RK808 alarm incremented the RTC interrupt count from 0 to 1. After unmounting the ext4 data directories and backing mount, a second alarm woke `freeze` at the expected RTC second (+18). The kernel logged s2idle entry and exit, the interrupt count advanced to 2, the boot ID stayed unchanged and suspend statistics showed one success and no failures. All three ext4 binds verified after remount. Ethernet obtained a DHCP lease and both ping requests succeeded. The alarm was cleared and Ethernet returned to its original down state.
+
+This does not test `mem`, which defaults to deep sleep on this build. The release kernel lacks `pm_test`. Do not assume deep resume works based on the s2idle result.
+
+### Installer refusal on a configured card
+
+On the modified revision 2 SD installation, `rockpi-config storage install check` with the trusted pristine image digest refused the source at the raw checksum comparison. No write was requested. The first GiB of eMMC had identical hashes before and after. This did not exercise the subsequent eMMC partition checks or a positive install. A partition creation preview also refused mounted data; adoption recognized the existing selection and made no changes.
+
+### Physical ROCKDATA adoption with a simulated reinstall
+
+On the revision 2 SD system, the signed 0.5.0-r1 tools from revision 3 ran in RAM. The test unmounted the real ext4 data partition, checked it with `e2fsck -fn` and removed only the managed block from RAM fstab, retaining the stock UUID-based LBU entry. Inspection refused an unexpected backup file in the partition root. With it temporarily secured inside an existing tree, the CLI identified home, srv and data. Token-confirmed adoption restored the expected RAM fstab block. After explicit mounts, all three binds verified and test files retained their contents, inodes, ownership and permissions. Temporary files were removed, the backup restored and the original fstab and overlay hashes verified. No reinstall, LBU commit or reboot of the adopted configuration was performed.
+
+### Earlier builds
 
 | Kernel | Boot path | What passed |
 | --- | --- | --- |
@@ -48,6 +104,14 @@ The optional `rockpi4b-plus-ucm` package is separate from the three image inputs
 
 After a normal reboot, explicit GStreamer `v4l2slh264dec` and `v4l2slh265dec` each decoded three eight-frame streams: aligned 1920×1088, cropped 1920×1080 and a separate 1920×1080 control. All 48 frames matched software references. An earlier pipeline with stricter output dimensions failed H.264 negotiation before preroll; the original stream passed with relaxed negotiation and frame checks. This verifies short-stream correctness, not sustained playback or 4K.
 
+### 1080p throughput on the same eMMC installation
+
+A separate unpaced GStreamer test counted 160 output frames per codec after an eight-frame reference check. Repeated short clips through a FIFO reached 9.12 fps HEVC and 9.14 fps H.264. A continuous file (one I-frame and 159 P-frames) reached 9.19 and 9.22 fps respectively. Both paths used explicit V4L2 stateless decoders, NV12 to I420 conversion and a counting sink. A padded NV12 conversion-only control reached 52.60 fps. These are end-to-end pipeline rates, not decoder ceilings. The control does not model access to hardware-backed buffers. Neither decoded pipeline demonstrated real-time 1080p playback.
+
+With the same continuous inputs, a VideoMeta-aware sink accepted 160 NV12 DMA-BUF frames per codec without mapping pixels. Throughput during PLAYING was 379.12 fps HEVC and 377.99 fps H.264 (0.42 seconds each; 0.66 seconds wall time per process). The 1920×1080 visible frame used a 1920×1088 buffer layout. The hardware counter advanced by 336 interrupts for 320 timed frames plus 16 separately checked reference frames. This rules out a 9 fps hardware ceiling for these streams, not all possible decoder limits. The sink did not display or validate timed pixels. Prefer a DMA-BUF consumer that accepts the decoder's stride and padding; sustained display throughput remains untested.
+
+A separate offscreen EGL test on the Alpine 3.25.1 tools-enabled microSD boot imported NV12 decoder DMA-BUFs into Panfrost (Mali-T860 MC4) and rendered 160 synchronized 1080p frames per codec. During PLAYING it measured 95.20 fps HEVC and 140.30 fps H.264 (75.47 and 107.38 fps including startup and teardown). All 27 sampled RGBA pixels per codec passed; no application-side decoder pixel mapping was used. These short tests do not establish sustained throughput, HDMI presentation or audio synchronization.
+
 ## Networking, power and expansion
 
 On Alpine 3.25.1 with 7.3.9, two separate RAM-only Bluetooth device tree trials still timed out on HCI reset (opcode `0x0c03`, error `-110`) after idle. Removing `host-wakeup-gpios` disabled runtime PM without fixing the timeout. Lowering the Bluetooth UART maximum to 115200 with the wake GPIO restored also failed. Neither change is shipped.
@@ -68,6 +132,8 @@ These are 6.18.68 results unless noted. Throughput is outbound/inbound at the re
 Bluetooth reset failed even before Wi-Fi association on SD. Keeping UART runtime power management on did not prevent a timeout after 185 seconds. A temporary `brcm,bcm43438-bt` substitution for `brcm,bcm4345c5` passed once but also failed after 180 seconds. On 7.3.9 initial activation succeeded and reset timed out after 180 seconds. Firmware download alone does not establish readiness.
 
 ### Ordered overlays
+
+On Alpine 3.25.1 with `--with-tools` (image `47cde5f`, packages `a21ee4e`), the installed eMMC loader selected microSD. The pristine card matched the full release digest and eight boot-file hashes. The default 28-package system reached 52 packages after offline installation of the tools, UCM and ALSA utilities. After SD data partition creation, selecting I²C7 in `rockpi-config` over UART produced `Applying i2c7.dtbo` on cold boot and registered `ff160000.i2c` as `i2c-7`. Clearing the selection restored the original configuration bytes; the next cold boot returned the node to `disabled` and removed the adapter. Both boots verified the modloop. This tests controller activation, not electrical communication. The eMMC boot region retained its original hash.
 
 With r1 on eMMC selecting SD, `overlays=marker replace` produced `second` at `/proc/device-tree/rockpi4-overlay-test/marker`. Restoring the configuration and removing the fixtures eliminated the node on the next cold boot. Both boots used the SD repository and modloop. This verifies ordering, not pin routing. The modified card was no longer byte-identical to the installer image. See [optional overlays](OVERLAYS.md).
 

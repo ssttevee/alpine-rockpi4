@@ -8,6 +8,8 @@ An unofficial aarch64 image builder for the Radxa ROCK Pi 4B+ (RK3399/OP1). One 
 
 ## First boot
 
+For a tools-enabled image, see [diskless provisioning from the CLI](PROVISIONING.md) for installation, configuration, package caching and persistent storage.
+
 1. Build the image below. In the directory containing the image, run `sha256sum -c *.img.gz.sha256`. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
 2. With power disconnected, insert the card and connect HDMI and a keyboard, or a suitable debug UART. Use normal USB-C power. No USB-A-to-A cable or Rockchip loader is needed for the SD procedure.
 3. Remove untrusted cards before power-on. The supplied eMMC bootloader prefers the SD script without authenticating it. If an older eMMC installation takes precedence, hold **Maskrom** while applying power and release at the first TPL banner.
@@ -19,19 +21,23 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 
 ```bash
 ./build-release.sh --check                 # verify the default release and kernel locks
-./build-release.sh                         # Alpine 3.25.1, matching linux-lts 7.3.9
-./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.68
-./build-release.sh --kernel current 3.24.4 # optional 7.3.9 with RK3399 HEVC decoding
+./build-release.sh                         # Alpine 3.25.1, matching linux-lts 7.3.10
+./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.70
+./build-release.sh --kernel current 3.24.4 # optional 7.3.10 with RK3399 HEVC decoding
 ```
 
-Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals, and [optional tools](tools/README.md) for inventory and staging.
+Choose one build. Each stable release follows its own `linux-lts` version and package revision by default. Only 3.24.4 offers the experimental `current` override. The wrapper builds from **committed HEAD**, not local edits. The first run compiles Linux, so allow substantial time and disk space. Results go in separate revisioned directories under `output/releases/`. See [release options](RELEASE.md) for trusted APK reuse, remote Docker paths and review-only version proposals. The optional `rockpi-config` menu is built separately from `rockpi4/rockpi4-tools` in the companion package checkout. It is neither installed nor required by the image.
+
+### Optional offline tools
+
+`./build-release.sh --with-tools` adds `rockpi4-tools`, `rockpi4b-plus-ucm`, `alsa-utils` and their dependencies to the signed boot repository. It does not install them on first boot. With that medium selected, run `apk --no-network add rockpi4-tools` then `rockpi-config`. For audio, use `apk --no-network add rockpi4b-plus-ucm alsa-utils`. Save the desired world with LBU for diskless persistence. The standard image keeps the original three inputs.
 
 ### Separate package and image builds
 
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected 9a8c1aef17489c8efb9d4770ac53f971dc324143
+git -C ../alpine-linux-packages rev-parse HEAD # expected 0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
@@ -42,8 +48,8 @@ For subsequent image-only builds, reuse `board-input/` (ignored by Git). Use an 
 board-input/
   keys/                        # trusted APK signer public keys only, original names
   aarch64/
-    linux-rockpi4-7.3.9-r0.apk
-    rockpi4b-plus-firmware-1.0.0-r1.apk
+    linux-rockpi4-7.3.10-r0.apk
+    rockpi4b-plus-firmware-1.0.0-r2.apk
     u-boot-rockpi4-2026.07-r2.apk
 ```
 
@@ -59,6 +65,7 @@ The release selects the Alpine container branch, aports tag, main/community bran
 
 - `.img.gz` and `.img.gz.sha256`: bootable disk image and its compressed download checksum.
 - `.img.sha256`: checksum of the uncompressed 1 GiB image. Use this digest for the installer, not the download checksum.
+- `.THIRD-PARTY-NOTICES.txt`: board Bluetooth firmware attribution and terms. Keep this file with the image.
 - `.manifest.json`: image sizes and SHA-256 values, Alpine version, aports revision, kernel release, board package and boot file hashes. `image_source` identifies the mounted Git checkout (`-dirty` for local edits, `unknown` when unavailable). These records are not signatures. Keep them together: rebuilding the same version can produce different bytes.
 
 Only use `build.sh` inside the disposable builder: it installs tools and modifies the container's build configuration. No host signing key or block device is needed. `mkimage` signs the diskless APK index and modloop with a fresh disposable key. This is not secure boot or a durable release signature. Keep the input public keys from a trusted source and verify the output checksum separately.
@@ -83,16 +90,17 @@ To revert, remove `hwclock` from `boot`, add `swclock` to `boot`, then run `lbu 
 
 ## Supervised SD → eMMC provisioning
 
-Use a pristine card written from this builder's **1 GiB** image. Do not add the installer to the FAT volume: that changes the digest. Compute `raw_sha` on the build host from the exact trusted artifact (`set -o pipefail; gzip -dc "$image" | sha256sum` in Bash). This is not the compressed `.sha256` sidecar. Transfer `install-emmc.sh` separately to RAM, e.g. `/tmp` via the bench console. It is not shipped on the image or invoked at boot.
+Use a pristine card written from this builder's **1 GiB** image. Follow the [tools image quick start](QUICKSTART.md) for offline installation, including the explicit factory GPT replacement procedure. Do not add files to the FAT volume. Use the trusted raw `.img.sha256` value, not the compressed image hash.
 
-On the ROCK Pi, boot from SD, confirm the eMMC is expendable and idle, retain recovery media, and use stable power. Run as root on Alpine, not on the management Pi. Enter the trusted digest, then compare the displayed target CID with the intended physical board. Only after explicit approval:
+On the ROCK Pi, boot from SD, confirm the eMMC is expendable and idle, retain recovery media, and use stable power. As root, install the utility in RAM and perform a read-only preflight:
 
 ```sh
-sh /tmp/install-emmc.sh "$raw_sha"                       # check only
-sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid"  # destructive
+apk --no-network add rockpi4-tools
+printf 'Raw image SHA-256: '; read -r raw_sha
+rockpi-config storage install check "$raw_sha"
 ```
 
-The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area. Existing data can become inaccessible. **This is not a secure erase.** If preflight identifies a valid GPT, the ordinary write refuses. Only if you also intend to erase the backup GPT at the end of the chip, use `sh /tmp/install-emmc.sh "$raw_sha" --write "$emmc_cid" --clear-backup-gpt` instead. Only paired, validated GPTs with 512-byte sectors and 128 entries of 128 bytes are supported. The additional 33 sectors are cleared after image readback. Stop on unsupported or ambiguous layouts. The integrated GPT cleanup has been tested on simulated media; the second physical board used a separate cleanup step.
+The write replaces the partition table, bootloader and first 1 GiB of the eMMC user area. Existing data can become inaccessible. **This is not a secure erase.** GPT replacement requires separate approval for the final 33 sectors. Only paired, validated GPTs with 512-byte sectors and 128 entries of 128 bytes are supported. Stop on unsupported or ambiguous layouts. The underlying `install-emmc.sh` does not enforce the wrapper's multi-partition policy; do not call it directly to bypass a refusal. See [physical installation evidence](HARDWARE.md#factory-gpt-replacement-and-standalone-emmc-boot).
 
 This is a supervised tool for the stock, single-user diskless environment: never hot-swap media or start other storage tasks. Wait for `READBACK VERIFIED` before shutdown. On errors keep the SD inserted, inspect the failure, and do not automatically retry. After power-off remove SD to test eMMC by itself.
 
@@ -118,4 +126,4 @@ Test on removable media first. Existing eMMC U-Boot can load an SD operating sys
 
 ## Licensing
 
-The original build tools and documentation are [MIT licensed](LICENSE). Upstream patches and third-party components retain their respective terms. This source project does not include the firmware binaries. The build fetches the Ampak Bluetooth patch from [Radxa](https://github.com/radxa/rkwifibt/tree/b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08/firmware/broadcom/AP6212A1/bt). Redistribution rights for that specific binary have not been established. Do not redistribute assembled images or firmware packages without resolving those terms and meeting the source and notice obligations of the included components.
+The original build tools and documentation are [MIT licensed](LICENSE). Third-party components retain their own terms. The firmware package fetches the unmodified AP6212A1 Bluetooth patch from [Radxa](https://github.com/radxa/rkwifibt/tree/b61a1e8499a4f1956ef417cbcfaa6c2cf805ce08/firmware/broadcom/AP6212A1/bt). See the [release checklist](RELEASE.md#distribution) for licensing evidence, notices and source requirements. A successful build is not distribution clearance.

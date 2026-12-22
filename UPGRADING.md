@@ -18,7 +18,15 @@ Rollback was tested by restoring the original 3.24.4 FAT partition from a verifi
 
 Restoring the saved 3.25.1 partition completed the round trip. The board cold-booted offline with the post-commit LBU hash, all eight release hashes, verified modloop, v3.25 repository and cached `tree` package intact. The 3.24.4 rollback boot had added `cache/installed`; compare changed files before overwriting a card rather than assuming its raw hash stays constant across boots.
 
+### Review APK trust after an image change
+
+The boot overlay may contain public keys in `etc/apk/keys`. Alpine restores the overlay, then copies the initramfs keys into the running system. It does not remove older keys with different names. An LBU commit can therefore retain a previous image signer alongside the current one. A locally built image can change signing keys even without a kernel version change.
+
+Compare the names and SHA-256 digests of the live keys with the keys in independently verified old and new initramfs archives. Inspect the saved overlay separately. The board APK input keys in the release manifest are **not** an inventory of image signers. Check which keys are needed for the boot index, cached packages, other repositories and recovery media. Keep the original backup and a bootable recovery path before retiring any key. Never delete keys by filename pattern or assume an absent key in a new image is obsolete. Removing a key from the live directory alone does not revoke a key embedded in the current initramfs.
+
 ## Standalone kernel staging (experimental)
+
+On a 2 GiB ROCK Pi 4B+ running Alpine 3.25.1 from eMMC, an unprivileged account ran the staging helper with the original signed 7.3.9 board APKs, a local signed index, Alpine repositories and separate ext4 scratch on partition 2. Both CPU clusters were temporarily limited to 816 MHz after a previous run reached the 75 °C bench cutoff during compression. GNU cpio 2.15 was required. The new signed modloop and initramfs passed verification; after remounting scratch read-only, all four staged hashes matched, the kernel, config and DTB matched the installed files, and the entire boot FAT hash was unchanged. This demonstrates native regeneration from APKs, not kernel compilation, activation, rollback or a version upgrade.
 
 `stage-kernel.sh` runs Alpine's unmodified `update-kernel` **with an explicit new destination**. It never installs the result. This is for rebuilding the kernel files of an existing trusted boot repository on the same Alpine branch, not changing branches or updating U-Boot. Prefer the release builder for complete media.
 
@@ -73,6 +81,10 @@ Bare `update-kernel` could not resolve `linux-rockpi4` from the stock repositori
 4. Compare `boot/rockpi4.txt` and `boot/overlays/` with the source. Preserve local changes separately and validate them against the new DTB before reapplying. Verify space for both versions plus FAT allocation overhead. Stop if `.old` or `.new` exists. Those directories may contain the only remaining recovery copy.
 
 ### Stage an offline copy (same Alpine version only)
+
+Both offline helpers accept the original single-partition MBR or a full backup with a second, nonbootable Linux partition (type `0x83`) immediately after FAT and extending to the end of the image. They reject GPT headers and check the second partition for the ext-family superblock magic. This is a layout check, not proof of ext4 integrity. Neither helper mounts or resizes that filesystem. They verify all bytes outside FAT, including any data partition. A full backup must be stored independently, not inside the filesystem being backed up.
+
+After rebooting, compare the installed package inventory with the intended world and dependency set. A successful exit alone is insufficient: in an offline x86_64 rehearsal with a missing cached package, APK returned success after restoring only 22 of 24 packages.
 
 On a Linux host with Python 3.11+, GNU mtools and private scratch space,
 use an **unmounted raw backup file**, not a device or the compressed release.

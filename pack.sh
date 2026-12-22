@@ -9,6 +9,20 @@ mod=boot/modloop-rockpi4
 init=boot/initramfs-rockpi4
 files=".alpine-release apks/.boot_repository apks/aarch64/APKINDEX.tar.gz
     boot/vmlinuz-rockpi4 $init $mod $rockpi_dtb $loader boot.scr boot/rockpi4.scr boot/rockpi4.txt"
+# Read only the three named members from the verified, staged APK.
+licenses=licenses/rockpi4b-plus-firmware
+mkdir -p "media/$licenses"
+for leaf in NOTICE LICENSE.rockchip LICENSE.rkwifibt; do
+    tar --ignore-zeros -xOzf repo/aarch64/rockpi4b-plus-firmware-*.apk "usr/share/$licenses/$leaf" > "media/$licenses/$leaf"
+    test -s "media/$licenses/$leaf"
+    files="$files $licenses/$leaf"
+done
+(cd "media/$licenses" && sha256sum -c - <<'END'
+2aad9af50e92c097c73848f457ed46ba38a52467b03b2ecd7bcbcb81db581ebe  LICENSE.rockchip
+ec1dabfa95bf2e8f0de4311a9ceacfd841c45a772bf7eab3aa4c121284616df2  LICENSE.rkwifibt
+END
+)
+cat "media/$licenses/NOTICE" "media/$licenses/LICENSE.rockchip" "media/$licenses/LICENSE.rkwifibt" > "$name.THIRD-PARTY-NOTICES.txt"
 for f in $files; do test -f "media/$f" || { echo "Missing $f" >&2; exit 1; }; done
 set -- media/boot/config-*-rockpi4
 test "$#" = 1 && test -s "$1" || exit 1
@@ -41,8 +55,12 @@ test -s "unpack/lib/modules/$release/modules.dep"
 test -s "unpack/lib/modules/$release/kernel/drivers/dma/pl330.ko"
 test -s "unpack/lib/modules/$release/kernel/drivers/rtc/rtc-rk808.ko"
 grep -Eq '^rockpi_clock [0-9]+ ' unpack/init
-test -s unpack/lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
+bt=firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
+echo "e405bd94103430107f60083f71de4b8c1e2ac3fc54ecd7935f128bc22534aa60  unpack/lib/$bt" | sha256sum -c -
+unsquashfs -cat "media/$mod" "modules/$bt" > modloop.hcd
+cmp "unpack/lib/$bt" modloop.hcd
 openssl dgst -sha1 -verify "$pub" -signature "unpack/var/cache/misc/modloop-rockpi4.SIGN.RSA.$key" "media/$mod"
+verify_rockpi_firmware "media/$mod"
 unsquashfs -l "media/$mod" > list
 for entry in "$release/modules.dep" "$release/kernel/sound/soc/codecs/snd-soc-es8316.ko" \
     "$release/kernel/sound/soc/generic/snd-soc-audio-graph-card.ko" firmware/regulatory.db \
@@ -76,7 +94,7 @@ aports_commit=$(git -C aports rev-parse HEAD)
 python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" "$rockpi_dtb" > "$name.manifest.json"
 sha256sum "$name.img.gz" > "$name.img.gz.sha256"
 sha256sum "$name.img" > "$name.img.sha256"
-set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.manifest.json"
+set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.THIRD-PARTY-NOTICES.txt" "$name.manifest.json"
 chown "$OUTPUT_OWNER" "$@"
 mv "$@" /output/
 (cd /output && sha256sum -c "$name.img.gz.sha256")
