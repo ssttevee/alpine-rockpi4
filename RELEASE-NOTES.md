@@ -1,9 +1,9 @@
 # ROCK Pi 4B+ · 0.1.0-rc.1 (proposed)
 
-**Unpublished. Revision 5 is the proposed distribution image.** It runs diskless Alpine 3.25.1 on aarch64 with Linux `7.3.10-0-rockpi4`. Follow the [quick start](QUICKSTART.md) to verify and boot the image. To build the same profile locally, follow the [release prerequisites](RELEASE.md) and run:
+**Unpublished. Revision 6 is proposed and has not been hardware-qualified.** It targets diskless Alpine 3.25.1 on aarch64 with Linux `7.3.10-0-rockpi4`. Follow the [quick start](QUICKSTART.md) to verify and boot the image. To build the same profile locally, follow the [release prerequisites](RELEASE.md) and run:
 
 ```sh
-./build-release.sh --with-tools --revision 5 3.25.1
+./build-release.sh --with-tools --revision 6 3.25.1
 ```
 
 `--with-tools` adds `rockpi4-tools` 0.5.0-r2 and `rockpi4b-plus-ucm` to the offline repository, not the running system. Install the CLI and menu with `apk --no-network add rockpi4-tools`. [Configuration snapshots, package caching and live ext4 storage](PROVISIONING.md) are separate choices. Installing the tools does not enable header overlays, partition storage, save settings or start services.
@@ -26,7 +26,7 @@ After configuring LBU and the APK cache on eMMC with the bundled CLI, a second c
 
 ## Known limitations
 
-- The [default profile](RELEASE.md#distribution) omits eleven firmware files for legacy Adaptec Starfire, Edgeport, TI 3410/5052 and WhiteHEAT devices. Drivers remain present. Use `--full-firmware` only for a local build that needs them.
+- The [default profile](RELEASE.md#distribution) omits eleven legacy device firmware files and twelve Wi-Fi configuration files for other boards or chip variants. It retains the drivers and ROCK Pi 4B+ AP6212 configuration. Use `--full-firmware` only for a local build that needs the omitted files.
 - Bluetooth reset previously timed out after idle. Pairing and reconnect are not qualified. Wi-Fi throughput varied between tests.
 - Avoid unattended deep suspend: RTC wake failed on an earlier kernel. A successful suspend-to-idle test on revision 2 does not establish deep resume.
 - No PCIe endpoint was present. NVMe, SuperSpeed throughput, electrical header signalling and MIPI devices remain unqualified.
