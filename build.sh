@@ -52,7 +52,7 @@ set -- /home/builder/.abuild/*.rsa.pub
 [ "$#" = 1 ] && [ -f "$1" ] || exit 1
 pub=$1
 # Fetch the matching release scripts, not the modified kernel source checkout.
-git clone -q --no-checkout --depth 1 --filter=blob:none --sparse --branch "v$ALPINE_VERSION" https://gitlab.alpinelinux.org/alpine/aports.git aports
+git clone -q --no-checkout --depth 1 --filter=blob:none --sparse --branch "v$ALPINE_VERSION" https://github.com/alpinelinux/aports.git aports
 sh /project/run-in-container.sh --check-aports
 git -C aports sparse-checkout set scripts
 git -C aports checkout -q --detach "$ROCKPI_APORTS_COMMIT"

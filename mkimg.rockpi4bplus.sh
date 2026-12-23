@@ -46,10 +46,17 @@ profile_rockpi4bplus() {
 verify_rockpi_firmware() (
     unsquashfs -no-progress -d firmware-check "$1" modules/firmware/ath11k modules/firmware/ath12k || exit 1
     cd firmware-check/modules/firmware || exit 1
+    # Linux 6.18 lacks ath12k MODULE_FIRMWARE declarations. Alpine may
+    # omit WCN7850 entirely. Never excuse a partial tree or dangling link.
+    [ -s ath12k/QCC2072/hw1.0/Notice.txt.zst ] || exit 1
     for alias in ath11k/WCN6855/hw2.0/nfa765/Notice.txt.zst \
         ath11k/WCN6855/hw2.0/nfa765/amss.bin.zst ath11k/WCN6855/hw2.0/nfa765/m3.bin.zst \
         ath11k/WCN6855/hw2.1/nfa765/amss.bin.zst ath11k/WCN6855/hw2.1/nfa765/m3.bin.zst \
         ath12k/WCN7850/hw2.0/ncm865/Notice.txt.zst; do
+        case ${2:?kernel release required}:$alias in
+            6.18.*:ath12k/*)
+                if [ ! -e ath12k/WCN7850 ] && [ ! -L ath12k/WCN7850 ]; then continue; fi;;
+        esac
         [ -L "$alias" ] && [ -s "$alias" ] || { echo "Missing or broken $alias" >&2; exit 1; }
     done
 )
