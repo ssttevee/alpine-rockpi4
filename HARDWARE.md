@@ -4,6 +4,12 @@ Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and
 
 ## Boot evidence
 
+### RC1 revision 5: public main rebuild
+
+The uncached public `a1c9ea1` build (raw SHA-256 `29771d6d71a34258ba94a995c97304de199ba32897322ff5333f8b62b6fb08a2`) cold-booted from microSD through the installed eMMC loader. The signed modloop and index, eight boot hashes, three notices, two optional packages, firmware exclusions, retained drivers and repaired aliases verified. Offline installation reached 52 packages. The bundled installer verified the raw digest in check-only mode. No eMMC write was requested.
+
+Panfrost, RGA, Hantro JPEG, all five eight-frame decoder checks and silent stereo PCM on both cards passed. PCIe was the only missing endpoint (suite exit 77). After a UART SysRq HELP event before the video trial, the same boot was verified. Offscreen 1080p HEVC and H.264 each rendered 960 DMA-BUF frames with 8,640 RGB samples checked at 24.99 and 24.98 fps respectively. Peak sampled video temperature was 53.9 °C. The SD image still matched its raw digest, and the first GiB of the unmounted eMMC matched before and after the video trial. This does not qualify standalone eMMC boot or HDMI video presentation for this artifact.
+
 ### RC1 revision 5: distribution microSD
 
 The installed eMMC loader selected the revision 5 SD script on normal power-up (`f8e14d0`, raw SHA-256 `d4e0177e0fffa17ce90dbd69b99b8260c93d1463b96906b415d37d06a0793ed3`). Alpine 3.25.1 and 7.3.10 used the read-only SD repository and verified modloop. All eight boot files, three notices and two optional APKs matched. The eleven excluded firmware paths were absent, the five kernel drivers remained and six repaired aliases resolved. Offline tools, UCM and ALSA installation reached 52 packages. The bundled installer verified the raw SD image in check-only mode; eMMC was not written.
