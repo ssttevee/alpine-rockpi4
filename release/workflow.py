@@ -218,7 +218,7 @@ def main():
     parser.add_argument('--kernel', choices=['lts', 'current'], default=os.getenv('KERNEL_TRACK', 'lts'))
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--with-tools', action='store_true', help='include optional tools and UCM APKs')
-    parser.add_argument('--full-firmware', action='store_true', help='include eleven legacy firmware files for local use')
+    parser.add_argument('--full-firmware', action='store_true', help='include omitted legacy firmware and Wi-Fi configuration for local use')
     parser.add_argument('--revision', default=os.getenv('IMAGE_REVISION', '0'))
     parser.add_argument('--output', type=Path, default=ROOT / 'output/releases')
     parser.add_argument('--board-input', type=Path)

@@ -7,6 +7,20 @@ legacy_firmware() {
         modules/firmware/edgeport/down3.bin.zst \
         modules/firmware/ti_3410.fw.zst modules/firmware/ti_5052.fw.zst \
         modules/firmware/whiteheat.fw.zst modules/firmware/whiteheat_loader.fw.zst
+    # Editable NVRAM texts with uncertain object-code-only redistribution terms.
+    # Keep AP6212, the ROCK Pi aliases and all other brcmfmac assets.
+    printf '%s\n' modules/firmware/brcm/brcmfmac43430-sdio.raspberrypi,0-compute-module.txt.zst \
+        modules/firmware/brcm/brcmfmac43430-sdio.raspberrypi,model-zero-2-w.txt.zst \
+        modules/firmware/brcm/brcmfmac43430b0-sdio.raspberrypi,model-zero-2-w.txt.zst \
+        modules/firmware/brcm/brcmfmac43430b0-sdio.raspberrypi,model-zero-3-w.txt.zst \
+        modules/firmware/brcm/brcmfmac43436-sdio.nolpo.txt.zst \
+        modules/firmware/brcm/brcmfmac43436-sdio.raspberrypi,model-zero-2-w.txt.zst \
+        modules/firmware/brcm/brcmfmac43436s-sdio.nolpo.txt.zst \
+        modules/firmware/brcm/brcmfmac43436s-sdio.raspberrypi,0-compute-module.txt.zst \
+        modules/firmware/brcm/brcmfmac43436s-sdio.raspberrypi,model-zero-2-w.txt.zst \
+        modules/firmware/brcm/brcmfmac43456-sdio.raspberrypi,4-compute-module.txt.zst \
+        modules/firmware/brcm/brcmfmac43456-sdio.raspberrypi,400.txt.zst \
+        modules/firmware/brcm/brcmfmac43456-sdio.txt.zst
 }
 
 prepare_distribution() {
@@ -31,7 +45,7 @@ verify_distribution() (
             fi
         done
     done
-    for driver in starfire io_edgeport io_ti ti_usb_3410_5052 whiteheat; do
+    for driver in starfire io_edgeport io_ti ti_usb_3410_5052 whiteheat brcmfmac; do
         grep -Eq "/$driver[.]ko([.](gz|xz|zst))?$" list || { echo "Missing driver $driver" >&2; exit 1; }
     done
 )
