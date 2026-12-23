@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ · 0.1.0-rc.1 (proposed)
 
-**Unpublished. Revision 6 is proposed and has not been hardware-qualified.** It targets diskless Alpine 3.25.1 on aarch64 with Linux `7.3.10-0-rockpi4`. Follow the [quick start](QUICKSTART.md) to verify and boot the image. To build the same profile locally, follow the [release prerequisites](RELEASE.md) and run:
+**Unpublished. Revision 6 passed microSD qualification.** It targets diskless Alpine 3.25.1 on aarch64 with Linux `7.3.10-0-rockpi4`. Follow the [quick start](QUICKSTART.md) to verify and boot the image. To build the same profile locally, follow the [release prerequisites](RELEASE.md) and run:
 
 ```sh
 ./build-release.sh --with-tools --revision 6 3.25.1
@@ -17,6 +17,8 @@ Boot a pristine, read-only microSD. Verify an external backup and recovery path,
 Both destructive permissions are **off by default**. The r2 installer refuses additional partitions unless you review every partition on an eligible paired GPT and authorize `--erase-existing` with the reviewed layout digest. Clearing the final 33 sectors requires separate `--clear-backup-gpt` approval. Neither `--yes` nor backup confirmation grants either permission. Require verified readback, then power off and remove SD before testing eMMC alone.
 
 ## What was tested
+
+[Revision 6](HARDWARE.md#rc1-revision-6-default-distribution-microsd) booted via the existing eMMC loader. The onboard Wi-Fi firmware loaded and the AP6212 configuration matched after the additional exclusions. Offline packages, installer preflight, graphics, video and silent audio checks passed. Wi-Fi association and standalone eMMC boot were not tested on this image.
 
 [Revision 5](HARDWARE.md#rc1-revision-5-distribution-microsd) booted from microSD through the existing eMMC loader. The signed modloop, offline APK installation, installer preflight, GPU, video decoders and silent audio checks passed. H.264 and HEVC each rendered 960 1080p frames offscreen at 24.98 fps. This was not HDMI video playback. The revision 4 eMMC installation was preserved. Revision 5 has not been installed or booted on eMMC alone.
 
