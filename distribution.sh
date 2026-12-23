@@ -10,7 +10,7 @@ legacy_firmware() {
 }
 
 prepare_distribution() {
-    case ${ROCKPI_FIRMWARE_PROFILE:-full} in
+    case ${ROCKPI_FIRMWARE_PROFILE:-distribution} in
         full) ;;
         distribution)
             legacy_firmware > "$1/firmware.exclude" || return 1
@@ -21,7 +21,7 @@ prepare_distribution() {
 }
 
 verify_distribution() (
-    [ "${ROCKPI_FIRMWARE_PROFILE:-full}" = distribution ] || exit 0
+    [ "${ROCKPI_FIRMWARE_PROFILE:-distribution}" = distribution ] || exit 0
     for path in $(legacy_firmware); do
         stem=${path%.zst}
         for suffix in '' .xz .zst .gz; do

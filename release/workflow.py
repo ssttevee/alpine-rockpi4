@@ -131,7 +131,7 @@ def finalize(out, base, record, source):
         raise ValueError('unexpected image output')
     path = out / (base + '.manifest.json')
     data = json.loads(path.read_text())
-    if data.get('firmware_profile', 'full') != record['firmware_profile']:
+    if data.get('firmware_profile') != record['firmware_profile']:
         raise ValueError('firmware profile mismatch')
     notices = out / (base + '.THIRD-PARTY-NOTICES.txt')
     if not notices.stat().st_size or describe(notices) != data.get('notices'):
@@ -211,14 +211,14 @@ def assemble(board, args, base, record):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('action', choices=['build', 'propose'], help=argparse.SUPPRESS)
     parser.add_argument('version', nargs='?', default=os.environ.get('ALPINE_VERSION'),
                         help=f'Alpine version (build default: {DEFAULT_VERSION})')
     parser.add_argument('--kernel', choices=['lts', 'current'], default=os.getenv('KERNEL_TRACK', 'lts'))
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--with-tools', action='store_true', help='include optional tools and UCM APKs')
-    parser.add_argument('--distribution', action='store_true', help='omit eleven legacy peripheral firmware paths')
+    parser.add_argument('--full-firmware', action='store_true', help='include eleven legacy firmware files for local use')
     parser.add_argument('--revision', default=os.getenv('IMAGE_REVISION', '0'))
     parser.add_argument('--output', type=Path, default=ROOT / 'output/releases')
     parser.add_argument('--board-input', type=Path)
@@ -227,8 +227,8 @@ def main():
     args = parser.parse_intermixed_args()
     if args.with_tools and args.action != 'build':
         parser.error('--with-tools is for builds only')
-    if args.distribution and args.action != 'build':
-        parser.error('--distribution is for builds only')
+    if args.full_firmware and args.action != 'build':
+        parser.error('--full-firmware is for builds only')
     if args.save_input and (args.check or args.board_input or args.action != 'build'):
         parser.error('--save-input requires a fresh build')
     if not re.fullmatch('0|[1-9][0-9]{0,8}', args.revision):
@@ -251,9 +251,9 @@ def main():
         base = f'alpine-rock-pi-4b-plus-{version}-aarch64'
         kernel = record['resolution']['linux-lts']['version']
         suffix = '-tools' if args.with_tools else ''
-        record['firmware_profile'] = 'distribution' if args.distribution else 'full'
-        if args.distribution:
-            suffix += '-dist'
+        record['firmware_profile'] = 'full' if args.full_firmware else 'distribution'
+        if args.full_firmware:
+            suffix += '-full-fw'
         record.update(image_revision=int(args.revision),
                       artifact=f'{base}-{args.kernel}-{kernel}-img{args.revision}{suffix}')
         if args.board_input:

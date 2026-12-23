@@ -8,7 +8,7 @@ MKSQUASHFS_OPTS='-processors 1 -no-progress'
 ROCKPI_FIRMWARE_PROFILE=full
 prepare_distribution "$work"
 [ ! -e firmware.exclude ]
-ROCKPI_FIRMWARE_PROFILE=distribution
+unset ROCKPI_FIRMWARE_PROFILE
 prepare_distribution "$work"
 [ "$(sort -u firmware.exclude | wc -l)" -eq 11 ]
 mkdir -p tree/modules/drivers tree/modules/firmware/brcm

@@ -13,7 +13,7 @@ echo 'Offline FAT updates and release wrapper (no board checkout or indexes)'
 python3 release/test_export_update.py -v
 python3 release/test_apply_update.py -v
 if [ -f release/test_stage_boot.py ]; then python3 release/test_stage_boot.py -v; fi
-python3 release/test_release.py -v OfflineRelease Release.test_container_default Release.test_intermixed_version
+python3 release/test_release.py -v OfflineRelease Release.test_container_default Release.test_intermixed_version Release.test_no_implicit_firmware_options
 # A missing checkout must not turn a parser regression into a passing rejection.
 reject_release() {
     message=$1; shift

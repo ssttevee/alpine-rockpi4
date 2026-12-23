@@ -20,10 +20,11 @@ class Manifest(unittest.TestCase):
                           'commit', '-qm', 'launcher']):
                 subprocess.run(['git', *args], cwd=root, check=True)
             result = subprocess.run(['sh', 'run-in-container.sh'], cwd=root,
-                                    env={**os.environ, 'ENGINE': 'echo', 'HOST_PROJECT': '/other/checkout'},
+                                    env={**os.environ, 'ENGINE': 'echo', 'HOST_PROJECT': '/other/checkout', 'ROCKPI_FIRMWARE_PROFILE': ''},
                                     capture_output=True, text=True, check=True)
             self.assertIn('/other/checkout:/project:ro', result.stdout)
             self.assertNotIn('IMAGE_SOURCE=', result.stdout)
+            self.assertIn('ROCKPI_FIRMWARE_PROFILE=distribution', result.stdout)
 
     def test_inputs_and_hashes(self):
         with TemporaryDirectory() as tmp:
@@ -52,8 +53,11 @@ class Manifest(unittest.TestCase):
             side.write_bytes(b'incomplete')
             self.assertNotEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
             side.write_text('NOTICE\nLICENSE.rockchip\nLICENSE.rkwifibt\n')
-            r = subprocess.run(command, cwd=root, check=True, capture_output=True)
+            r = subprocess.run(command, cwd=root, check=True, capture_output=True, env={**os.environ, 'ROCKPI_FIRMWARE_PROFILE': ''})
             data = json.loads(r.stdout)
+            self.assertEqual(data['firmware_profile'], 'distribution')
+            full = subprocess.run(command, cwd=root, check=True, capture_output=True, env={**os.environ, 'ROCKPI_FIRMWARE_PROFILE': 'full'})
+            self.assertEqual(json.loads(full.stdout)['firmware_profile'], 'full')
             self.assertEqual(set(data['license_files']), {str(p.relative_to(root/'media')) for p in notices.iterdir()})
             self.assertEqual(data['notices']['sha256'], hashlib.sha256(side.read_bytes()).hexdigest())
             self.assertEqual(data['kernel_release'], '1-0-rockpi4')

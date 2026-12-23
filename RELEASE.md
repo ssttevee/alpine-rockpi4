@@ -51,7 +51,9 @@ JSON on stdout contains proposed stable lock contents and, for `current`, a sepa
 
 ## Distribution
 
-For the proposed downloadable build, use `./build-release.sh --with-tools --distribution --revision 5 3.25.1`. The artifact ends in `-img5-tools-dist`; check `firmware_profile` is `distribution` in its manifest. This is a distinct image, not the hardware-tested revision 4. Without `--distribution`, local release builds retain Alpine's normal firmware selection plus the board additions (`full`). Do not distribute full-profile images or updates as substitutes.
+For the proposed downloadable build, use `./build-release.sh --with-tools --revision 5 3.25.1`. The artifact ends in `-img5-tools`; check `firmware_profile` is `distribution` in its manifest. This is the default with or without tools. Older builds used `-dist` for this profile and no suffix for full firmware. Do not infer the profile of an existing image from its name or rename old checksums.
+
+For local use only, `./build-release.sh --with-tools --full-firmware --revision 5 3.25.1` selects `full` and adds `-full-fw` after the optional `-tools` suffix. The lower-level `run-in-container.sh` also defaults to `distribution`; set `ROCKPI_FIRMWARE_PROFILE=full` explicitly for that launcher only. Its development filenames do not distinguish profiles. Do not distribute full-profile images or updates as substitutes.
 
 The distribution profile omits only the eleven paths in `distribution.sh` from the signed modloop because corresponding source or an alternative grant was not established. It retains the drivers. Legacy Adaptec Starfire, Edgeport, TI 3410/5052 and WhiteHEAT adapters can require additional firmware. The corresponding Alpine package groups are `linux-firmware-adaptec`, `linux-firmware-edgeport` and `linux-firmware-other`. Use a full local build if these are required at boot; a runtime APK install is not a persistent modloop change. Onboard Wi-Fi and Bluetooth are not targeted. A local `update-kernel` regeneration can restore the standard selection. Verify any redistribution artifact independently, including its initramfs and bundled APKs.
 

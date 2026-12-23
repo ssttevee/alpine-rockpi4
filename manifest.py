@@ -64,7 +64,7 @@ def main(image, version, aports, source, dtb):
              media / 'apks/aarch64/APKINDEX.tar.gz']
     print(json.dumps({
         'alpine_version': version, 'architecture': 'aarch64',
-        'firmware_profile': os.environ.get('ROCKPI_FIRMWARE_PROFILE', 'full'),
+        'firmware_profile': os.environ.get('ROCKPI_FIRMWARE_PROFILE') or 'distribution',
         'aports_commit': aports, 'image_source': source,
         'kernel_release': config.name[len('config-'):],
         'board_apks': {p.name: describe(p) for p in packages},
