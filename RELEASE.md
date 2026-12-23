@@ -1,10 +1,10 @@
 # Build a local release
 
-Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
+Use Linux x86-64 with Git, Python 3.9+, Bash, GNU tar, Docker, network access and enough space for a Linux build. The package pin is `42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d` in `ssttevee/alpine-linux-packages`. **Do not assume it is public.** With a local repository containing this commit, make a separate clean checkout once:
 
 ```sh
 git clone --no-local ../alpine-linux-packages ../rockpi4-pinned
-git -C ../rockpi4-pinned checkout --detach 0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6
+git -C ../rockpi4-pinned checkout --detach 42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d
 export BOARD_REPO="$PWD/../rockpi4-pinned"
 ```
 
@@ -12,25 +12,27 @@ export BOARD_REPO="$PWD/../rockpi4-pinned"
 
 ```sh
 ./build-release.sh --check                     # resolve only; no compilation
-./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.10-r0
-./build-release.sh 3.24.4                      # Alpine 3.24, native linux-lts 6.18.70-r0
+./build-release.sh                             # Alpine 3.25.1, native linux-lts 7.3.9-r0
+./build-release.sh 3.24.4                      # Alpine 3.24.4, tagged linux-lts 6.18.60-r0
 ./build-release.sh --kernel current 3.24.4     # optional override for 3.24 only
 ```
 
-Builds default to **3.25.1**, `lts` and image revision `0`. `ALPINE_VERSION`, `KERNEL_TRACK` and `IMAGE_REVISION` override those defaults; explicit arguments take precedence. The package resolver checks the authenticated aarch64 stable main index against `alpine-3.25.lock.json` for 3.25 or `alpine.lock.json` for 3.24.
+Builds default to **3.25.1**, `lts` and image revision `0`. `ALPINE_VERSION`, `KERNEL_TRACK` and `IMAGE_REVISION` override those defaults; explicit arguments take precedence. For `lts`, the `alpine-release` and `linux-lts` commit fields identify the same peeled aports release tag, not the last commit to change each package. Review the tag and both recipes before updating `alpine-3.25.lock.json` or `alpine.lock.json`. A tag name alone is not a signature. The reviewed commit is the trust anchor.
 
-Only Alpine 3.24 supports `current`, which also checks edge/main's `linux-lts` recipe against `current.lock.json`. Selecting `current` without specifying 3.24 fails rather than changing the release. Track labels describe these choices, not upstream maintenance guarantees. Index drift stops the build. These are moving repositories, not complete snapshots.
+Only Alpine 3.24 supports `current`, a separately reviewed kernel recipe pinned by `current.lock.json`. Selecting `current` without specifying 3.24 fails rather than changing the release. Only an explicit current-track update proposal queries the signed edge index. The image scripts always use the Alpine release tag.
+
+**Security and scope:** the default kernel does not follow later stable security updates. Compare `apk policy linux-lts` on an aarch64 Alpine system using the intended stable repositories and consult Alpine security advisories. Review a newer point release before deploying if fixes are needed. The Docker base, build dependencies and signed main/community packages still move. This does not pin all userspace packages or guarantee byte-identical builds. Do not reuse a later branch kernel APK for a tagged build.
 
 Each release gets a **new** directory under `output/releases/` (override with `--output DIR`). For Docker on another host, `HOST_RELEASE_OUTPUT` must be the absolute daemon path to that same shared directory, not the checkout. The wrapper sets the existing container launcher's `HOST_PROJECT` and `BOARD_INPUT` to isolated per-build paths. Use trusted storage only.
 
-Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256`, `.THIRD-PARTY-NOTICES.txt` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest distinguishes the mkimage aports commit from signed index records, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
+Example stem: `alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0`. Use `--revision 1` for another build of that combination. Existing destinations are never reused. The manifest is moved last; discard interrupted sets without it. Keep `.img.gz`, `.img.gz.sha256`, `.img.sha256`, `.THIRD-PARTY-NOTICES.txt` and `.manifest.json` together. The wrapper rehashes compressed and decompressed bytes, checks both original sidecars, kernel release, source and APKs, and updates sidecar filenames. The manifest checks the mkimage aports commit against the reviewed point release, adds the board pin, track, image revision, input origin and public-key hashes, and retains the builder's boot-file digests. Verify compressed bytes with `sha256sum -c NAME.img.gz.sha256` from that directory; the raw checksum applies after decompression. These records are not signatures, hardware qualification or permission to redistribute firmware.
 
 ## Reuse verified components
 
 ```sh
 ./build-release.sh --save-input .cache/board-lts
 ./build-release.sh --revision 1 --board-input .cache/board-lts \
-  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0/*.manifest.json
+  --input-manifest output/releases/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0/*.manifest.json
 ```
 
 Use a new cache directory and a separately trusted prior manifest. Add `--check` to the second command for verification without assembly. The pinned package interface builds three components by default. Use `--with-tools` on both build and reuse commands for a separate `-tools` artifact with five board inputs. The extra pair is `rockpi4-tools` and `rockpi4b-plus-ucm`; direct package builds select it with `ROCKPI4_WITH_TOOLS=1`. All five APKs and signer keys must match the trusted release manifest. A direct assembly manifest without key hashes is insufficient for this mode. Reuse is explicit, as a complete set of runtime APKs and their public keys; never import signing secrets or kernel work volumes. No automatic filename-based or partial cache hits. The wrapper matches APK digests, package metadata, signer names, architecture and release, then runs offline `apk verify`. Externally supplied binaries are marked `external`: the board commit identifies the resolver and expected recipes, not a proven build origin. Development keys alone establish no publisher identity. Rebuild after recipe or signing changes. Only disposable container signing is used; no upload or flash step exists.
@@ -47,7 +49,7 @@ JSON on stdout contains proposed stable lock contents and, for `current`, a sepa
 
 ## Tests
 
-`python3 -B release/test_release.py -v` uses `BOARD_REPO` (default sibling `../alpine-linux-packages`) and live signed indexes. Set `TEST_INPUT` and `TEST_MANIFEST` to a trusted export and corresponding original assembly manifest alongside its image and sidecars; select the matching `KERNEL_TRACK`. For current, `TEST_REPLAY` can point to the image Git checkout at the exact source revision of that assembly. This replays real package and assembler outputs in place of compiling or assembling, with real checkout, verification, output isolation and full image readback. Tests do not boot or flash anything.
+`python3 -B release/test_release.py -v` uses `BOARD_REPO` (default sibling `../alpine-linux-packages`) and upstream release tags. Set `TEST_INPUT` and `TEST_MANIFEST` to a trusted export and corresponding original assembly manifest alongside its image and sidecars; select the matching `KERNEL_TRACK`. For current, `TEST_REPLAY` can point to the image Git checkout at the exact source revision of that assembly. This replays real package and assembler outputs in place of compiling or assembling, with real checkout, verification, output isolation and full image readback. Tests do not boot or flash anything.
 
 ## Distribution
 

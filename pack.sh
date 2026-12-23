@@ -72,7 +72,11 @@ for entry in "$release/modules.dep" "$release/kernel/sound/soc/codecs/snd-soc-es
 done
 apk --no-network --keys-dir "$PWD/unpack/etc/apk/keys" --repositories-file /dev/null \
     --arch aarch64 -X "$PWD/media/apks" search -x alpine-release > version
-grep -F "alpine-release-$ALPINE_VERSION-r" version || { echo 'Release does not match live stable repository' >&2; exit 1; }
+awk -v want="alpine-release-$ALPINE_VERSION-r" '
+    NR == 1 && index($0, want) == 1 && substr($0, length(want)+1) ~ /^[0-9]+$/ { ok=1 }
+    END { exit !(NR == 1 && ok) }' version || {
+    echo "Media alpine-release does not match userspace $ALPINE_VERSION" >&2; exit 1
+}
 sh /project/audio-dtb.sh "media/$rockpi_dtb"
 image=$PWD/$name.img
 start=32768
@@ -92,8 +96,8 @@ for f in $files; do
     cmp "media/$f" checkfile
 done
 pigz -n -9 -p 6 -c "$image" > "$name.img.gz"
-aports_commit=$(git -C aports rev-parse HEAD)
-python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$aports_commit" "${IMAGE_SOURCE:-unknown}" "$rockpi_dtb" > "$name.manifest.json"
+sh /project/run-in-container.sh --check-aports
+python3 /project/manifest.py "$name.img" "$ALPINE_VERSION" "$ROCKPI_APORTS_COMMIT" "${IMAGE_SOURCE:-unknown}" "$rockpi_dtb" > "$name.manifest.json"
 sha256sum "$name.img.gz" > "$name.img.gz.sha256"
 sha256sum "$name.img" > "$name.img.sha256"
 set -- "$name.img.gz" "$name.img.gz.sha256" "$name.img.sha256" "$name.THIRD-PARTY-NOTICES.txt" "$name.manifest.json"
