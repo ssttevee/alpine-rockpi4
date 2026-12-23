@@ -141,9 +141,17 @@ fi
             for flags, suffix in [([], ''), (['--with-tools'], '-tools')]:
                 data = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', *flags))
                 self.assertEqual(data['artifact'], stem + suffix)
+                self.assertEqual(data['firmware_profile'], 'distribution')
+                full = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', '--full-firmware', *flags))
+                self.assertEqual(full['artifact'], stem + suffix + '-full-fw')
+                self.assertEqual(full['firmware_profile'], 'full')
 
 
 class Release(unittest.TestCase):
+    def test_no_implicit_firmware_options(self):
+        for flag in ('--full', '--distribution'):
+            self.assertEqual(invoke('--check', flag).returncode, 2)
+
     def test_default(self):
         result = invoke('--check')
         self.assertEqual(result.returncode, 0, result.stderr)

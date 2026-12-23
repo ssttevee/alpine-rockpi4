@@ -11,4 +11,5 @@ mkdir -p output
 exec "$engine" run --rm --cpus=8 --memory=8g \
     -v "$root:/project:ro" -v "$root/output:/output" -v "$inputs:/input:ro" \
     -e ALPINE_VERSION="$ALPINE_VERSION" -e OUTPUT_OWNER="$(id -u):$(id -g)" \
+    -e ROCKPI_FIRMWARE_PROFILE="${ROCKPI_FIRMWARE_PROFILE:-distribution}" \
     -w /project "alpine:${ALPINE_VERSION%.*}" sh /project/build.sh

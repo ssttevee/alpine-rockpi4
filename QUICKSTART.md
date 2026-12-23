@@ -7,13 +7,13 @@ Start with microSD. **If you want to install to eMMC, do that before saving anyt
 Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar, Docker, network access and room to compile Linux. Follow [Release builds](RELEASE.md) to set `BOARD_REPO` to a clean local checkout at the required package commit. The assembler uses this image repository's committed HEAD. From its root:
 
 ```sh
-./build-release.sh --with-tools --revision 4
+./build-release.sh --with-tools --revision 5 3.25.1
 ```
 
-The default is Alpine 3.25.1 with the 7.3.10 board kernel. The wrapper prints a new directory under `output/releases/`. Enter that directory. For revision 4, run:
+The proposed revision 5 image uses Alpine 3.25.1 with the 7.3.10 board kernel. The [distribution profile](RELEASE.md#distribution) omits firmware for some legacy peripherals. The wrapper prints a new directory under `output/releases/`. Enter that directory and run:
 
 ```sh
-stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img4-tools
+stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img5-tools
 sha256sum -c "$stem.img.gz.sha256" &&
   gzip -dk "$stem.img.gz" &&
   sha256sum -c "$stem.img.sha256"

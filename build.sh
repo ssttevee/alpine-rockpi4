@@ -60,6 +60,8 @@ printf '%s\n' 'custom_files="lib/firmware/brcm/BCM43430A1.radxa,rockpi4b-plus.hc
 sh /project/init-media.sh /usr/share/mkinitfs/initramfs-init "$work/rockpi-init"
 printf 'init="%s/rockpi-init"\n' "$work" >> /etc/mkinitfs/mkinitfs.conf
 export MKSQUASHFS_OPTS='-processors 6 -no-progress'
+. /project/distribution.sh
+prepare_distribution "$work"
 base=https://dl-cdn.alpinelinux.org/alpine/$branch
 name=alpine-rock-pi-4b-plus-$ALPINE_VERSION-aarch64
 export work base
