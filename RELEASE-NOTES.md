@@ -1,9 +1,9 @@
 # ROCK Pi 4B+ · 0.1.0-rc.1 (proposed)
 
-**Unpublished.** The revision 6 image tested on microSD used Alpine 3.25.1 with Linux `7.3.10-0-rockpi4`. The point-release resolver now selects `7.3.9-0-rockpi4` instead. The following command builds the same firmware profile, not the tested binary. See [release prerequisites and security considerations](RELEASE.md):
+**Revision 7 candidate.** This changes firmware selection, not the Alpine 3.25.1 kernel recipe. Results for earlier filtered images do not qualify the new binary. See [release prerequisites and security considerations](RELEASE.md):
 
 ```sh
-./build-release.sh --with-tools --revision 6 3.25.1
+./build-release.sh --with-tools --revision 7 3.25.1
 ```
 
 `--with-tools` adds `rockpi4-tools` 0.5.0-r2 and `rockpi4b-plus-ucm` to the offline repository, not the running system. Install the CLI and menu with `apk --no-network add rockpi4-tools`. [Configuration snapshots, package caching and live ext4 storage](PROVISIONING.md) are separate choices. Installing the tools does not enable header overlays, partition storage, save settings or start services.
@@ -28,7 +28,7 @@ After configuring LBU and the APK cache on eMMC with the bundled CLI, a second c
 
 ## Known limitations
 
-- The [default profile](RELEASE.md#distribution) omits eleven legacy device firmware files and twelve Wi-Fi configuration files for other boards or chip variants. It retains the drivers and ROCK Pi 4B+ AP6212 configuration. Use `--full-firmware` only for a local build that needs the omitted files.
+- The [default profile](RELEASE.md#distribution) now includes the legacy peripheral firmware and Wi-Fi configurations omitted by earlier builds. The ROCK Pi AP6212 configuration is retained.
 - Bluetooth reset previously timed out after idle. Pairing and reconnect are not qualified. Wi-Fi throughput varied between tests.
 - Avoid unattended deep suspend: RTC wake failed on an earlier kernel. A successful suspend-to-idle test on revision 2 does not establish deep resume.
 - No PCIe endpoint was present. NVMe, SuperSpeed throughput, electrical header signalling and MIPI devices remain unqualified.

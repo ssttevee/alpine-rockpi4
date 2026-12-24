@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 : "${ALPINE_VERSION=3.25.1}"
+[ "${ROCKPI_FIRMWARE_PROFILE:-full}" = full ] || {
+    echo 'Only full firmware is supported; the filtered profile was retired' >&2; exit 2
+}
 # Peeled commits of reviewed Alpine release tags. A workflow pin
 # is an assertion, never permission to replace the reviewed commit.
 case $ALPINE_VERSION in
@@ -31,5 +34,5 @@ exec "$engine" run --rm --cpus=8 --memory=8g \
     -v "$root:/project:ro" -v "$root/output:/output" -v "$inputs:/input:ro" \
     -e ALPINE_VERSION="$ALPINE_VERSION" -e OUTPUT_OWNER="$(id -u):$(id -g)" \
     -e ROCKPI_APORTS_COMMIT="$pin" \
-    -e ROCKPI_FIRMWARE_PROFILE="${ROCKPI_FIRMWARE_PROFILE:-distribution}" \
+    -e ROCKPI_FIRMWARE_PROFILE=full \
     -w /project "alpine:${ALPINE_VERSION%.*}" sh /project/build.sh

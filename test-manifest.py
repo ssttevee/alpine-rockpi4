@@ -83,7 +83,12 @@ esac
                                     capture_output=True, text=True, check=True)
             self.assertIn('/other/checkout:/project:ro', result.stdout)
             self.assertNotIn('IMAGE_SOURCE=', result.stdout)
-            self.assertIn('ROCKPI_FIRMWARE_PROFILE=distribution', result.stdout)
+            self.assertIn('ROCKPI_FIRMWARE_PROFILE=full', result.stdout)
+            rejected = subprocess.run(['sh', './run-in-container.sh'],
+                env={'PATH': os.environ['PATH'], 'ENGINE': 'echo', 'ROCKPI_FIRMWARE_PROFILE': 'distribution'},
+                capture_output=True, text=True)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertNotIn('run --rm', rejected.stdout)
 
     def test_userspace_release(self):
         pack = Path(__file__).with_name('pack.sh').read_text()
@@ -128,7 +133,7 @@ esac
             side.write_text('NOTICE\nLICENSE.rockchip\nLICENSE.rkwifibt\n')
             r = subprocess.run(command, cwd=root, check=True, capture_output=True, env={**os.environ, 'ROCKPI_FIRMWARE_PROFILE': ''})
             data = json.loads(r.stdout)
-            self.assertEqual(data['firmware_profile'], 'distribution')
+            self.assertEqual(data['firmware_profile'], 'full')
             full = subprocess.run(command, cwd=root, check=True, capture_output=True, env={**os.environ, 'ROCKPI_FIRMWARE_PROFILE': 'full'})
             self.assertEqual(json.loads(full.stdout)['firmware_profile'], 'full')
             self.assertEqual(set(data['license_files']), {str(p.relative_to(root/'media')) for p in notices.iterdir()})

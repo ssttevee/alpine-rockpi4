@@ -11,6 +11,39 @@ render_rockpi_boot() {
         -e "s|@BOOTARGS@|${initfs_cmdline:?} ${kernel_cmdline:?}|" "$1"
 }
 
+# Alpine Standard aarch64 extras lost when Bluetooth and display drivers
+# are built in: update-kernel scans modules and looks for btbcm.ko.
+rockpi_standard_firmware() {
+    printf '%s\n' brcm/BCM-0a5c-6410.hcd.zst brcm/BCM-0bb4-0306.hcd.zst \
+        brcm/BCM43430A1.hcd.zst \
+        brcm/BCM43430A1.raspberrypi,3-model-b.hcd.zst \
+        brcm/BCM43430A1.raspberrypi,model-zero-2-w.hcd.zst \
+        brcm/BCM43430A1.raspberrypi,model-zero-w.hcd.zst \
+        brcm/BCM43430B0.hcd.zst \
+        brcm/BCM43430B0.raspberrypi,model-zero-2-w.hcd.zst \
+        brcm/BCM4343A2.hcd.zst \
+        brcm/BCM4343A2.raspberrypi,0-compute-module.hcd.zst \
+        brcm/BCM4345C0.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,3-model-a-plus.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,3-model-b-plus.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,4-compute-module.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,4-model-b.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,5-compute-module.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,5-model-b.hcd.zst \
+        brcm/BCM4345C0.raspberrypi,500.hcd.zst \
+        brcm/BCM4345C5.hcd.zst \
+        brcm/BCM4345C5.raspberrypi,4-compute-module.hcd.zst \
+        brcm/BCM4345C5.raspberrypi,400.hcd.zst \
+        intel/ibt-11-5.ddc.zst intel/ibt-11-5.sfi.zst \
+        intel/ibt-12-16.ddc.zst intel/ibt-12-16.sfi.zst rockchip/dptx.bin.zst
+    # These aliases are absent from v3.24 linux-firmware-brcm.
+    case ${ALPINE_VERSION:-} in
+        3.24.*) ;;
+        *) printf '%s\n' brcm/BCM43430B0.raspberrypi,model-zero-3-w.hcd.zst \
+            brcm/BCM4345C0.raspberrypi,4-model-a.hcd.zst;;
+    esac
+}
+
 profile_rockpi4bplus() {
     profile_base
     title="Radxa ROCK Pi 4B Plus"
@@ -31,7 +64,8 @@ profile_rockpi4bplus() {
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.bin.zst
         brcm/brcmfmac43430-sdio.radxa,rockpi4b-plus.txt.zst
         brcm/brcmfmac43430-sdio.clm_blob.zst
-        brcm/BCM43430A1.radxa,rockpi4b-plus.hcd"
+        brcm/BCM43430A1.radxa,rockpi4b-plus.hcd
+        $(rockpi_standard_firmware)"
     # Use a U-Boot script and the kernel's own EFI stub instead of GRUB.
     uboot_install=
     grub_mod=
@@ -44,8 +78,12 @@ profile_rockpi4bplus() {
 
 # update-kernel only warns on a missing extra. Check the signed result read-only.
 verify_rockpi_firmware() (
-    unsquashfs -no-progress -d firmware-check "$1" modules/firmware/ath11k modules/firmware/ath12k || exit 1
+    unsquashfs -no-progress -d firmware-check "$1" modules/firmware/ath11k modules/firmware/ath12k \
+        'modules/firmware/brcm/BCM*.hcd.zst' 'modules/firmware/intel/ibt-*' modules/firmware/rockchip/dptx.bin.zst || exit 1
     cd firmware-check/modules/firmware || exit 1
+    for fw in $(rockpi_standard_firmware); do
+        [ -f "$fw" ] && [ ! -L "$fw" ] && [ -s "$fw" ] || { echo "Missing or invalid $fw" >&2; exit 1; }
+    done
     # Linux 6.18 lacks ath12k MODULE_FIRMWARE declarations. Alpine may
     # omit WCN7850 entirely. Never excuse a partial tree or dangling link.
     [ -s ath12k/QCC2072/hw1.0/Notice.txt.zst ] || exit 1
