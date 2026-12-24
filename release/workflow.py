@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from manifest import describe, digest
 URL = 'https://github.com/ssttevee/alpine-linux-packages.git'
-PIN = '0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6'
+PIN = '42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d'
 DEFAULT_VERSION = '3.25.1'
 
 
@@ -45,6 +45,10 @@ def resolve(board, version, track):
     env.pop('ALPINE_VERSION', None)  # --check takes a positional version, never both
     resolved = json.loads(sp.check_output(['bash', 'rockpi4/build.sh', '--check', version],
                                           cwd=board, env=env))
+    tag_commit = resolved['alpine-release']['commit']
+    if (resolved['version'] != version or not re.fullmatch('[a-f0-9]{40}', tag_commit)
+            or (track == 'lts' and resolved['linux-lts']['commit'] != tag_commit)):
+        raise ValueError('inconsistent Alpine release tag resolution')
     return dict(board_repo=URL, board_commit=PIN, kernel_track=track, resolution=resolved)
 
 
@@ -140,7 +144,8 @@ def finalize(out, base, record, source):
     release = resolved['linux-lts']['version'].replace('-r', '-') + '-rockpi4'
     if (data['alpine_version'] != resolved['version'] or data['architecture'] != resolved['arch']
             or data['kernel_release'] != release or data['board_apks'] != record['board_apks']
-            or data['image_source'] != source or not re.fullmatch('[a-f0-9]{40}', data['aports_commit'])):
+            or data['image_source'] != source or not re.fullmatch('[a-f0-9]{40}', data['aports_commit'])
+            or data['aports_commit'] != resolved['alpine-release']['commit']):
         raise ValueError('image provenance mismatch')
     image = out / (base + '.img.gz')
     with gzip.open(image) as stream:
@@ -180,6 +185,7 @@ def assemble(board, args, base, record):
         out.mkdir()
         inputs = work / 'inputs'
         env = dict(os.environ, KERNEL_TRACK=args.kernel, ALPINE_VERSION=record['resolution']['version'])
+        env['ROCKPI_APORTS_COMMIT'] = record['resolution']['alpine-release']['commit']
         env['ROCKPI_FIRMWARE_PROFILE'] = record['firmware_profile']
         env.pop('ROCKPI4_WITH_TOOLS', None)
         if args.with_tools:

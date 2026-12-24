@@ -13,7 +13,7 @@ import workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = Path(os.environ.get('BOARD_REPO', ROOT.parent / 'alpine-linux-packages')).resolve()
-PIN = '0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6'
+PIN = '42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d'
 
 
 def invoke(*args, script='build-release.sh', **env):
@@ -37,7 +37,8 @@ class OfflineRelease(unittest.TestCase):
         self.board = self.root / 'board'
         (self.board / 'rockpi4').mkdir(parents=True)
         self.resolution = dict(version='3.25.1', arch='aarch64', branch='3.25',
-                               **{'linux-lts': {'version': '7.3.10-r0'}})
+                               **{'alpine-release': {'commit': 'a'*40},
+                                  'linux-lts': {'version': '7.3.10-r0', 'commit': 'a'*40}})
         for name, version, _ in self.packages[1:]:
             recipe = self.board / 'rockpi4' / name / 'APKBUILD'
             recipe.parent.mkdir()
@@ -90,6 +91,22 @@ class OfflineRelease(unittest.TestCase):
             self.run_build('--check', '--with-tools', *inputs)
         self.assertEqual(failure.exception.returncode, 17)
 
+    def test_wrong_release_commit(self):
+        out = self.root / 'out'
+        out.mkdir()
+        for suffix in ('.img.gz', '.img.sha256', '.img.gz.sha256'):
+            (out / ('test'+suffix)).touch()
+        notice = out / 'test.THIRD-PARTY-NOTICES.txt'
+        notice.write_bytes(b'notice')
+        record = dict(artifact='result', resolution=self.resolution, board_apks={},
+                      firmware_profile='distribution')
+        data = dict(architecture='aarch64', alpine_version='3.25.1', kernel_release='7.3.10-0-rockpi4',
+                    board_apks={}, image_source='c'*40, aports_commit='b'*40,
+                    firmware_profile='distribution', notices=workflow.describe(notice), compressed={})
+        (out / 'test.manifest.json').write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'image provenance mismatch'):
+            workflow.finalize(out, 'test', record, 'c'*40)
+
     def test_source_build_and_archive(self):
         for count in (3, 5):
             self.inputs(count)
@@ -106,6 +123,7 @@ fi
 
         def dispatch(command, **opts):
             if command == ['sh', './run-in-container.sh']:
+                self.assertEqual(opts['env'].get('ROCKPI_APORTS_COMMIT'), 'a'*40)
                 return  # No image assembly in the offline suite.
             return run(command, **opts)
 
@@ -156,7 +174,8 @@ class Release(unittest.TestCase):
         result = invoke('--check')
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
-        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.10-r0-img0')
+        self.assertEqual(data['artifact'], 'alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img0')
+        self.assertEqual(data['resolution']['linux-lts']['commit'], '23591324c1a3658d08c79dbf8ddda4dec89627a4')
         self.assertEqual(data['resolution'], json.loads((BOARD / 'rockpi4/alpine-3.25.lock.json').read_text()))
         rejected = invoke('--check', '--kernel', 'current')
         self.assertNotEqual(rejected.returncode, 0)
@@ -274,14 +293,14 @@ class Release(unittest.TestCase):
         result = invoke('--check', '--kernel', 'lts', '--revision', '2', ALPINE_VERSION='3.24.4')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['artifact'],
-                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img2')
+                         'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.60-r0-img2')
         for rev in ('../1', '02', '-1', '1\n'):
             self.assertNotEqual(invoke('--check', '--revision', rev).returncode, 0)
 
     def test_existing_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.70-r0-img0').mkdir()
+            (out / 'alpine-rock-pi-4b-plus-3.24.4-aarch64-lts-6.18.60-r0-img0').mkdir()
             # An occupied cache destination also prevents accidental compilation if naming changes.
             result = invoke('--output', directory, '--kernel', 'lts', '--revision', '0',
                             '--save-input', directory, '3.24.4')

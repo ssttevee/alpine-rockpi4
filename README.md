@@ -21,8 +21,8 @@ Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulati
 
 ```bash
 ./build-release.sh --check                 # verify the default release and kernel locks
-./build-release.sh                         # Alpine 3.25.1, matching linux-lts 7.3.10
-./build-release.sh 3.24.4                  # previous Alpine release, linux-lts 6.18.70
+./build-release.sh                         # Alpine v3.25.1 tag: linux-lts 7.3.9
+./build-release.sh 3.24.4                  # Alpine v3.24.4 tag: linux-lts 6.18.60
 ./build-release.sh --kernel current 3.24.4 # optional 7.3.10 with RK3399 HEVC decoding
 ```
 
@@ -37,7 +37,7 @@ Choose one build. Each stable release follows its own `linux-lts` version and pa
 For development with two local sibling checkouts, start in the image repository:
 
 ```bash
-git -C ../alpine-linux-packages rev-parse HEAD # expected 0ca3f9b9fb805a55af65ee0ebe0f35fdcde113c6
+git -C ../alpine-linux-packages rev-parse HEAD # expected 42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d
 bash ../alpine-linux-packages/rockpi4/build.sh "$PWD/board-input"
 ./run-in-container.sh
 ```
@@ -48,7 +48,7 @@ For subsequent image-only builds, reuse `board-input/` (ignored by Git). Use an 
 board-input/
   keys/                        # trusted APK signer public keys only, original names
   aarch64/
-    linux-rockpi4-7.3.10-r0.apk
+    linux-rockpi4-7.3.9-r0.apk
     rockpi4b-plus-firmware-1.0.0-r2.apk
     u-boot-rockpi4-2026.07-r2.apk
 ```
@@ -59,7 +59,7 @@ board-input/
 ALPINE_VERSION=3.24.4 ./run-in-container.sh
 ```
 
-The release selects the Alpine container branch, aports tag, main/community branch and image name. The mirrors roll forward; the build rejects a different `alpine-release` version rather than mislabeling the media. This is not a historical package snapshot. New branches need compatible board APKs; the kernel is independently versioned. `BOARD_INPUT` and `HOST_PROJECT` override absolute paths **on the Docker daemon host**. The project path must contain the same checkout and an existing `output/` directory on that host.
+The default kernel recipe and image scripts come from the same reviewed Alpine point-release tag. Later branch kernel updates do not change that selection. **This can omit newer security fixes.** Check Alpine advisories and the [release policy](RELEASE.md) before deployment. The container and signed userspace repositories still roll forward; a different `alpine-release` version is rejected rather than mislabeling the media. This is not a historical package snapshot. `BOARD_INPUT` and `HOST_PROJECT` override absolute paths **on the Docker daemon host**. The project path must contain the same checkout and an existing `output/` directory on that host.
 
 ### Build outputs
 

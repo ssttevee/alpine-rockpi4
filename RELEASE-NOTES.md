@@ -1,6 +1,6 @@
 # ROCK Pi 4B+ · 0.1.0-rc.1 (proposed)
 
-**Unpublished. Revision 6 passed microSD qualification.** It targets diskless Alpine 3.25.1 on aarch64 with Linux `7.3.10-0-rockpi4`. Follow the [quick start](QUICKSTART.md) to verify and boot the image. To build the same profile locally, follow the [release prerequisites](RELEASE.md) and run:
+**Unpublished.** The revision 6 image tested on microSD used Alpine 3.25.1 with Linux `7.3.10-0-rockpi4`. The point-release resolver now selects `7.3.9-0-rockpi4` instead. The following command builds the same firmware profile, not the tested binary. See [release prerequisites and security considerations](RELEASE.md):
 
 ```sh
 ./build-release.sh --with-tools --revision 6 3.25.1

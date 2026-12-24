@@ -1,8 +1,14 @@
 # ROCK Pi 4B+ hardware and boot notes
 
-Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) is Alpine 3.25.1 with 7.3.10. The 7.3.9 tests below do not qualify 7.3.10. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
+Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and AP6212 wireless. Most later tests used just one board. Results apply to the builds and boot paths below, not every image made with the same kernel. The [release default](RELEASE.md) now uses Alpine v3.25.1’s 7.3.9 kernel recipe. Earlier 7.3.9 and 7.3.10 results do not qualify a new build. The `default` and `current` labels in the boot evidence table refer to the historical Alpine 3.24.4 tests, not the new default. None of these builds requires board-specific Linux source changes.
 
 ## Boot evidence
+
+### RC1 revision 6: public main rebuild
+
+The fresh `438a8ff` build (raw SHA-256 `eb3c7a72b68e23be50b2b6c98e2ba998ae385023d1b2303aba91445173e94766`) cold-booted through the installed eMMC loader with repository and signed modloop on the read-only microSD. All 13 file checks passed. Offline installation reached 52 packages with apk-tools and libapk 3.0.15-r0. Installer preflight verified the raw image without writing. All 23 exclusions and six repaired aliases checked out. Wi-Fi firmware 7.45.98.118 and Bluetooth build 1049 loaded; association and pairing were not tested.
+
+Panfrost, RGA, Hantro JPEG, five reference decoder workloads and silent stereo PCM on both cards passed. The probe suite returned 77 solely for a missing PCIe endpoint. Offscreen 1080p H.264 and HEVC each rendered 960 DMA-BUF frames at 24.99 fps with 8,640 RGB samples checked per codec. Peak sampled video temperature was 58.3 °C. After testing, the SD image matched its raw hash and the first GiB of unmounted eMMC retained its previous digest. No standalone revision 6 eMMC boot or HDMI playback claim.
 
 ### RC1 revision 6: default distribution microSD
 

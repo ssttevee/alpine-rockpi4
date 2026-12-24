@@ -9,7 +9,66 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
+PINS = {'3.25.1': '23591324c1a3658d08c79dbf8ddda4dec89627a4',
+        '3.24.4': '105b835acd9971b9770fb61f5a1ddcc133c180dc'}
+
+
 class Manifest(unittest.TestCase):
+    def test_launcher_pins(self):
+        with TemporaryDirectory() as tmp:
+            launcher = Path(tmp)/'run-in-container.sh'
+            launcher.write_bytes(Path(__file__).with_name(launcher.name).read_bytes())
+            for version, pin in PINS.items():
+                for supplied in (None, pin, '', 'a'*40, pin[:12], PINS['3.24.4']):
+                    env = dict(PATH=os.environ['PATH'], ENGINE='echo', ALPINE_VERSION=version)
+                    if supplied is not None:
+                        env['ROCKPI_APORTS_COMMIT'] = supplied
+                    result = subprocess.run(['sh', launcher], env=env, capture_output=True, text=True)
+                    if supplied in (None, pin):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn('ROCKPI_APORTS_COMMIT='+pin, result.stdout.split())
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertFalse(result.stdout)
+            for version in ('3.25.2', '', '3.25.1\n3.24.4'):
+                result = subprocess.run(['sh', launcher], env=dict(env, ALPINE_VERSION=version),
+                                        capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)
+
+    def test_aports_drift(self):
+        project = Path(__file__).resolve().parent
+        build = (project/'build.sh').read_text()
+        fetch = build[build.index('# Fetch the matching'):build.index("printf '%s\\n' kernel/")]
+        pack = (project/'pack.sh').read_text()
+        record = pack[pack.index('pigz -n'):pack.index('python3 /project/manifest.py')]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            git = root/'git'
+            git.write_text('''#!/bin/sh
+case "$*" in
+    clone*|*-C\\ aports\\ sparse-checkout*|*-C\\ aports\\ checkout*) exit 0 ;;
+    *rev-parse*refs/tags/v"$ALPINE_VERSION"*) echo "$TAG" ;;
+    *rev-parse*HEAD*) echo "$CHECKOUT" ;;
+    *) exit 99 ;;
+esac
+''')
+            git.chmod(0o755)
+            for version, pin in PINS.items():
+                for phase in (fetch, record):
+                    script = 'set -eu\npigz() { :; }\nname=test image=test.img\n' + phase.replace('/project/', '"$PROJECT"/')
+                    for tag, head in ((pin, pin), ('a'*40, pin), (pin, 'a'*40)):
+                        env = dict(PATH=tmp+':'+os.environ['PATH'], PROJECT=str(project),
+                                   ALPINE_VERSION=version, ROCKPI_APORTS_COMMIT=pin,
+                                   TAG=tag, CHECKOUT=head)
+                        result = subprocess.run(['sh', '-c', script], cwd=root, env=env,
+                                                capture_output=True, text=True)
+                        if tag == head == pin:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn('aports', result.stderr)
+
     def test_launcher_does_not_claim_remote_source(self):
         wrapper = Path(__file__).with_name('run-in-container.sh').resolve()
         with TemporaryDirectory() as tmp:
@@ -20,11 +79,25 @@ class Manifest(unittest.TestCase):
                           'commit', '-qm', 'launcher']):
                 subprocess.run(['git', *args], cwd=root, check=True)
             result = subprocess.run(['sh', 'run-in-container.sh'], cwd=root,
-                                    env={**os.environ, 'ENGINE': 'echo', 'HOST_PROJECT': '/other/checkout', 'ROCKPI_FIRMWARE_PROFILE': ''},
+                                    env={'PATH': os.environ['PATH'], 'ENGINE': 'echo', 'HOST_PROJECT': '/other/checkout', 'ROCKPI_FIRMWARE_PROFILE': ''},
                                     capture_output=True, text=True, check=True)
             self.assertIn('/other/checkout:/project:ro', result.stdout)
             self.assertNotIn('IMAGE_SOURCE=', result.stdout)
             self.assertIn('ROCKPI_FIRMWARE_PROFILE=distribution', result.stdout)
+
+    def test_userspace_release(self):
+        pack = Path(__file__).with_name('pack.sh').read_text()
+        check = pack[pack.index('apk --no-network'):pack.index('sh /project/audio-dtb.sh')]
+        with TemporaryDirectory() as tmp:
+            for version in PINS:
+                good = f'alpine-release-{version}-r10'
+                for actual in (good, '', 'alpine-release-3.25.2-r0', 'not-'+good,
+                               good+'extra', good+'\nalpine-release-3.24.3-r0'):
+                    result = subprocess.run(['sh', '-ec', 'apk() { echo "$ACTUAL"; }\n'+check],
+                                            cwd=tmp, capture_output=True, text=True,
+                                            env=dict(PATH=os.environ['PATH'], ALPINE_VERSION=version,
+                                                     ACTUAL=actual))
+                    self.assertEqual(result.returncode == 0, actual == good, actual)
 
     def test_inputs_and_hashes(self):
         with TemporaryDirectory() as tmp:
