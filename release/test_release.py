@@ -159,7 +159,7 @@ fi
             for flags, suffix in [([], ''), (['--with-tools'], '-tools')]:
                 data = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', *flags))
                 self.assertEqual(data['artifact'], stem + suffix)
-                self.assertEqual(data['firmware_profile'], 'distribution')
+                self.assertEqual(data['firmware_profile'], 'full')
                 full = json.loads(self.run_build('--check', '--revision', '2', '--kernel', 'lts', '--full-firmware', *flags))
                 self.assertEqual(full['artifact'], stem + suffix + '-full-fw')
                 self.assertEqual(full['firmware_profile'], 'full')

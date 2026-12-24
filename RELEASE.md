@@ -53,13 +53,9 @@ JSON on stdout contains proposed stable lock contents and, for `current`, a sepa
 
 ## Distribution
 
-For the proposed downloadable build, use `./build-release.sh --with-tools --revision 6 3.25.1`. The artifact ends in `-img6-tools`; check `firmware_profile` is `distribution` in its manifest. This is the default with or without tools. Older builds used `-dist` for this profile and no suffix for full firmware. Do not infer the profile of an existing image from its name or rename old checksums.
+Use `./build-release.sh --with-tools --revision 7 3.25.1`. The artifact ends in `-img7-tools`. Both launchers now use `firmware_profile: full` with or without tools. The `--full-firmware` compatibility option only adds the old `-full-fw` filename suffix. Remove `ROCKPI_FIRMWARE_PROFILE=distribution` from older launcher scripts. Check the manifest rather than inferring the firmware profile from a filename.
 
-For local use only, `./build-release.sh --with-tools --full-firmware --revision 6 3.25.1` selects `full` and adds `-full-fw` after the optional `-tools` suffix. The lower-level `run-in-container.sh` also defaults to `distribution`; set `ROCKPI_FIRMWARE_PROFILE=full` explicitly for that launcher only. Its development filenames do not distinguish profiles. Do not distribute full-profile images or updates as substitutes.
-
-The distribution profile omits 23 paths listed in `distribution.sh` before signing the modloop. Eleven legacy peripheral files lack confirmed source or an alternative grant. Adaptec Starfire, Edgeport, TI 3410/5052 and WhiteHEAT adapters can require additional firmware. Twelve SDIO NVRAM text paths for other boards or chip variants have unclear coverage under object-code-only terms. These include the generic BCM43456 text. The drivers, ROCK Pi 4B+ AP6212 configuration and board Bluetooth patch are retained.
-
-Use a full local build if the omitted files are required at boot; a runtime APK install is not a persistent modloop change. A local `update-kernel` regeneration can restore the standard Alpine selection. Verify any redistribution artifact independently, including its initramfs and bundled APKs.
+The firmware baseline is Alpine Standard for the same architecture and release, plus the ROCK Pi AP6212 files and missing link targets. There is no project exclusion list. This does not mean every firmware APK in the Alpine repository is bundled. When changing kernels, compare the signed modloop against the Standard image: built-in drivers can change automatic firmware selection. Third-party terms still apply to distributed copies.
 
 Keep `NAME.THIRD-PARTY-NOTICES.txt` beside the image. It contains the board Bluetooth firmware notices, not an inventory of all software in Alpine. Compare its SHA-256 with `notices.sha256` in the manifest. The same three files are readable on the FAT partition under `licenses/rockpi4b-plus-firmware/`; `license_files` records their individual hashes. Rebuild older images to include them. Do not modify or unpack and republish the firmware without its terms.
 

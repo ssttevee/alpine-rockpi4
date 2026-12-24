@@ -224,7 +224,7 @@ def main():
     parser.add_argument('--kernel', choices=['lts', 'current'], default=os.getenv('KERNEL_TRACK', 'lts'))
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--with-tools', action='store_true', help='include optional tools and UCM APKs')
-    parser.add_argument('--full-firmware', action='store_true', help='include omitted legacy firmware and Wi-Fi configuration for local use')
+    parser.add_argument('--full-firmware', action='store_true', help='compatibility flag: retain the -full-fw filename suffix; firmware is always full')
     parser.add_argument('--revision', default=os.getenv('IMAGE_REVISION', '0'))
     parser.add_argument('--output', type=Path, default=ROOT / 'output/releases')
     parser.add_argument('--board-input', type=Path)
@@ -257,7 +257,7 @@ def main():
         base = f'alpine-rock-pi-4b-plus-{version}-aarch64'
         kernel = record['resolution']['linux-lts']['version']
         suffix = '-tools' if args.with_tools else ''
-        record['firmware_profile'] = 'full' if args.full_firmware else 'distribution'
+        record['firmware_profile'] = 'full'
         if args.full_firmware:
             suffix += '-full-fw'
         record.update(image_revision=int(args.revision),

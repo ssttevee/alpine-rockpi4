@@ -35,7 +35,8 @@ for key in "$keys"/*.rsa.pub; do
 done
 apk --no-network --keys-dir "$work/trust" verify "$repo/aarch64/APKINDEX.tar.gz"
 apk --no-network --keys-dir /etc/apk/keys verify "$boot/aarch64/APKINDEX.tar.gz"
-branch=$(cut -d. -f1,2 /etc/alpine-release)
+ALPINE_VERSION=$(cat /etc/alpine-release)
+branch=${ALPINE_VERSION%.*}
 case $branch in 3.24|3.25) ;; *) die 'unsupported Alpine builder';; esac
 printf '%s\n' "$repo" "https://dl-cdn.alpinelinux.org/alpine/v$branch/main" > "$work/repositories"
 export ABUILD_USERDIR="$work/signing" ABUILD_USERCONF="$work/signing/abuild.conf" PACKAGER='ROCK Pi staging <stage@example.invalid>'
