@@ -4,6 +4,42 @@ Initial tests used two RK3399/OP1 boards with 2 GiB RAM, 32 GB soldered eMMC and
 
 ## Boot evidence
 
+### RC2 revision 7
+
+The [published 0.1.0-rc.2 image](https://github.com/ssttevee/alpine-rockpi4/releases/tag/0.1.0-rc.2) came from `354b9b5` (raw SHA-256 `e07f96bfe6008c85e6bbb25225ef0d3090b824e6f51b1533211af00f8055d41b`). Tests used a 2 GiB ROCK Pi 4B+. These are separate stages on the same image, not results inferred from earlier builds.
+
+| Boot path | What was verified |
+| --- | --- |
+| Existing eMMC loader → read-only microSD | Cold boot, signed modloop and APK index, 13 file checks and a read-only installer check. The SD image and first GiB of eMMC remained unchanged. This did not test the SD loader. |
+| microSD loader (SPL MMC2) → eMMC installation | After backup, only the first 16 MiB of the previous installation had been cleared to present an unpartitioned target. The bundled `rockpi4-tools` 0.5.0-r2 installed offline and passed check, write and readback. No backup GPT clearance. This was not a [factory GPT test](#factory-gpt-replacement-and-standalone-emmc-boot) or a required preparation step. |
+| eMMC alone (SPL MMC1) | After shutdown and card removal, power-on reached U-Boot 2026.07, Alpine 3.25.1 and Linux `7.3.9-0-rockpi4`. No SD detected. HS400 Enhanced Strobe, six cores, tmpfs root, repository and verified modloop on read-only eMMC FAT. The signed index and 13 file checks passed. The first GiB matched the published raw digest before and after workloads, **before** persistence was configured. |
+
+On both the SD and standalone eMMC systems, the mounted firmware inventory matched all 2,130 Alpine Standard 3.25.1 aarch64 regular files by path and SHA-256. The SD inventory contained 2,137 regular files including the extras, and six repaired aliases resolved. Offline installation brought each system to 52 packages. Ethernet negotiated 1 Gbit/s. Wi-Fi and Bluetooth firmware initialized; association and pairing were not tested.
+
+Both systems passed Panfrost, RGA, Hantro JPEG, five reference decoder tests and silent stereo PCM on both cards. Only the missing PCIe endpoint made the suite partial (77). H.264 and HEVC rendered 960 offscreen 1080p DMA-BUF frames each at 24.98 and 24.99 fps respectively, with 8,640 RGB samples checked per codec. Peak sampled video temperatures were 58.3 °C on SD and 57.8 °C on eMMC. These tests did not exercise HDMI presentation.
+
+### RC2 Ethernet follow-up
+
+Six additional 30-second TCP receive tests reproduced retransmissions both uncapped and with sender pacing at 700, 850 and 900 Mbit/s. Board interface error and drop counters did not rise during those tests. Only CPU0 showed increased processing in `/proc/net/softnet_stat`; its receive budget exhaustion counter rose by 5,574, with no increase in softnet drops. This suggests a direction for investigation, not proof that the board caused the retransmissions. No interrupt, network or thermal settings were tuned.
+
+### RC2 persistence and endurance
+
+On configured standalone eMMC, two offline boots showed the same package inventory, `rockpi4-tools` 0.5.0-r2, LBU archive and fstab hashes. The APK cache was configured on partition 1. `/home`, `/root`, `/srv` and `/data` all verified as writable ext4 mounts on partition 2. Marker files written on the first boot survived the next with the same inodes and no change to the LBU archive. The boot files, notices and optional APKs still matched. This does not test a cache-only package or adoption after reinstall.
+
+The endurance runs used that configured eMMC system without SD, with a **thermal pad only, no heatsink or fan**.
+
+| Test | Result and limits |
+| --- | --- |
+| Reboots | 20/20 warm and 20/20 cold, excluding pilots. Each had a distinct boot ID, verified modloop, mounts, configuration and package inventory. Mean time to login: 29.99 s from the restart command, 27.39 s from power-on. These have different starting points. |
+| Six-core CPU load | **Incomplete.** Six workers stopped at the 80 °C test limit. No retry or thermal policy change. |
+| Memory | 4,447 verification sweeps of 512 MiB in one hour. Peak sampled CPU/GPU temperatures 74.4/67.2 °C. Not a full RAM test. |
+| Ethernet | One TCP stream for 900 s each way: board TX 931 Mbit/s, RX 873 Mbit/s. No sender retransmissions on TX. On RX the peer reported 108,660 retransmissions across all 15 one-minute intervals. Board RX drops rose from 0 to 16 without CRC or interface error increases. Not a loss-free result; retransmissions do not locate or count lost packets. |
+| Offscreen 1080p | 23 H.264 and 24 HEVC clips alternated for 1,804.03 s of cumulative verified rendering at 24.98–24.99 fps per clip. All 45,120 frames used DMA-BUF; 406,080 RGB samples checked, zero bad frames. Peak CPU/GPU readings 56.1/53.9 °C. Not uninterrupted playback or HDMI output. |
+
+Configuration and persistent mounts verified after the workloads. Long-term idle stability remains unqualified.
+
+## Historical boot evidence
+
 ### RC1 revision 6: public main rebuild
 
 The fresh `438a8ff` build (raw SHA-256 `eb3c7a72b68e23be50b2b6c98e2ba998ae385023d1b2303aba91445173e94766`) cold-booted through the installed eMMC loader with repository and signed modloop on the read-only microSD. All 13 file checks passed. Offline installation reached 52 packages with apk-tools and libapk 3.0.15-r0. Installer preflight verified the raw image without writing. All 23 exclusions and six repaired aliases checked out. Wi-Fi firmware 7.45.98.118 and Bluetooth build 1049 loaded; association and pairing were not tested.
@@ -124,9 +160,11 @@ A listener confirmed left, right and combined output with attenuated 48 kHz, 16-
 
 `audio-dtb.sh` now adds the tested `Headphones` widget and `HPOL`/`HPOR` routes to the image's device tree, not the kernel APK. It disables the two unused digital audio endpoints only if the S/PDIF controller is explicitly disabled. Upstream widgets or routing stop the build for review. Copying a DTB directly from a kernel package bypasses this fix.
 
-The optional `rockpi4b-plus-ucm` package is separate from the three image inputs. Build and export it locally from the companion package sources, verify its signing key and install it alongside `alsa-ucm-conf`. No public binary repository is assumed. Select `HiFi` / `Headphones` in a UCM client; direct `hw:` playback does not configure the mixer. Start at low volume. The r1 trial verified both DAC routes and jack control. The integrated r2 card passed profile discovery, enable, silent playback and disable, not a repeat of the listening test.
+On RC2, install the optional profile and utilities with `apk --no-network add rockpi4b-plus-ucm alsa-utils`. For builds without the offline tools, export the profile from the companion package sources, verify its signing key and install it alongside `alsa-ucm-conf`. Select `HiFi` / `Headphones` in a UCM client; direct `hw:` playback does not configure the mixer. Start at low volume. The r1 trial verified both DAC routes and jack control. The integrated r2 card passed profile discovery, enable, silent playback and disable, not a repeat of the listening test.
 
 ## Full HD decode on the 3.25.1 eMMC installation
+
+These earlier measurements are separate from the [RC2 tests](#rc2-revision-7).
 
 After a normal reboot, explicit GStreamer `v4l2slh264dec` and `v4l2slh265dec` each decoded three eight-frame streams: aligned 1920×1088, cropped 1920×1080 and a separate 1920×1080 control. All 48 frames matched software references. An earlier pipeline with stricter output dimensions failed H.264 negotiation before preroll; the original stream passed with relaxed negotiation and frame checks. This verifies short-stream correctness, not sustained playback or 4K.
 

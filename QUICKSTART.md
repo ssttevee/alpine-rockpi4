@@ -1,16 +1,18 @@
 # ROCK Pi 4B+ quick start: diskless Alpine with optional tools
 
-Start with microSD. **If you want to install to eMMC, do that before saving anything to the card.** Even changing the partition table or adding a file to the boot volume invalidates the installer checksum. For a permanent SD system, skip the eMMC section.
+[Download 0.1.0-rc.2](https://github.com/ssttevee/alpine-rockpi4/releases/tag/0.1.0-rc.2) for Alpine 3.25.1 aarch64 with Linux 7.3.9. This is a prerelease. No local build is needed.
 
-## 1. Build and verify on the host
+Start with a spare microSD. **Install to eMMC before saving anything to the card.** Resizing a partition or adding a file to the boot volume invalidates the installer checksum. To keep running from SD, skip section 3.
 
-Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar, Docker, network access and room to compile Linux. Follow [Release builds](RELEASE.md) to set `BOARD_REPO` to a clean local checkout at the required package commit. The assembler uses this image repository's committed HEAD. From its root:
+## 1. Download and verify
 
-```sh
-./build-release.sh --with-tools --revision 7 3.25.1
-```
+On a Linux host, save these three release assets in one empty directory. Keep their original filenames. GitHub's automatic source archives are not bootable.
 
-This checkout uses the kernel recipe at Alpine v3.25.1 (7.3.9) and includes firmware without project-specific exclusions. Review the [security and firmware notes](RELEASE.md) before deployment. The wrapper prints a new directory under `output/releases/`. Enter that directory and run:
+- [Compressed disk image (.img.gz)](https://github.com/ssttevee/alpine-rockpi4/releases/download/0.1.0-rc.2/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img7-tools.img.gz)
+- [Download checksum (.img.gz.sha256)](https://github.com/ssttevee/alpine-rockpi4/releases/download/0.1.0-rc.2/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img7-tools.img.gz.sha256)
+- [Raw image checksum (.img.sha256)](https://github.com/ssttevee/alpine-rockpi4/releases/download/0.1.0-rc.2/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img7-tools.img.sha256)
+
+In that directory, verify the compressed file, decompress it and verify the result:
 
 ```sh
 stem=alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img7-tools
@@ -19,12 +21,19 @@ sha256sum -c "$stem.img.gz.sha256" &&
   sha256sum -c "$stem.img.sha256"
 ```
 
-Require **both** checks to say `OK`. Keep the manifest and sidecars from this trusted build. They detect changes, not who made the image. If the files crossed a trust boundary, compare against hashes retained independently. For eMMC, record the first field of **`.img.sha256`** (raw 1 GiB image), not `.img.gz.sha256` or a hash taken from the card.
+**Stop unless both checks say `OK`.** Compare the first field in each checksum file with the published RC2 values:
+
+| File | SHA-256 |
+| --- | --- |
+| Compressed `.img.gz` | `1f4d2090cb2c21d82f6079d1876a9357d3acab6b7d39b5b24b1b810eaea8ba30` |
+| Raw `.img` (1 GiB) | `e07f96bfe6008c85e6bbb25225ef0d3090b824e6f51b1533211af00f8055d41b` |
+
+Record the **raw** digest for the eMMC installer. Never substitute the compressed digest or one calculated from the card. Checksums detect changes, not who made the image. For a [local build](RELEASE.md), use its own trusted checksums, not the RC2 values.
 
 ## 2. Boot from microSD
 
 1. Back up the card. Use an image writer to write the verified `.img` to the **whole microSD device**, not a partition. This destroys the old layout. Eject it without editing or resizing it.
-2. With power off, insert the card. Connect HDMI and a keyboard or a compatible UART2 adapter (1500000 baud, 8N1, no flow control). Apply USB-C power. If an existing eMMC loader ignores SD, see recovery below.
+2. With power off, insert only a trusted card: the supplied loader prefers SD scripts without authenticating them. Connect HDMI and a keyboard or a compatible UART2 adapter (1500000 baud, 8N1, no flow control). Apply USB-C power. If an existing eMMC loader ignores SD, see [recovery](#recovery-and-limits).
 3. Log in locally as `root` with no password. Run `passwd` before enabling remote access. This change is in RAM until saved and does not transfer to eMMC. Check the running system:
 
 ```sh
@@ -77,7 +86,7 @@ Do not interrupt. On failure or lost output, keep SD inserted and power on; esta
 
 ## 4. Configure the medium you intend to keep
 
-`--with-tools` adds packages to the offline repository, **not** to the initial installation. On the board:
+RC2 includes the tools in the offline repository, **not** in the initial installation. On the board:
 
 ```sh
 apk --no-network add rockpi4-tools
