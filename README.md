@@ -1,26 +1,27 @@
 # Diskless Alpine for Radxa ROCK Pi 4B+
 
-An unofficial aarch64 image builder for the Radxa ROCK Pi 4B+ (RK3399/OP1). One disk image targets both microSD and onboard eMMC. Alpine runs from RAM; changes disappear at reboot unless you configure persistence with [Alpine's diskless tools](https://wiki.alpinelinux.org/wiki/Alpine_local_backup).
+[**Download 0.1.0-rc.2 (.img.gz)**](https://github.com/ssttevee/alpine-rockpi4/releases/download/0.1.0-rc.2/alpine-rock-pi-4b-plus-3.25.1-aarch64-lts-7.3.9-r0-img7-tools.img.gz) · [Checksums and all assets](https://github.com/ssttevee/alpine-rockpi4/releases/tag/0.1.0-rc.2) · [Quick start](QUICKSTART.md)
 
-**Source preview.** Build locally with Alpine's release tools and three [board packages](https://github.com/ssttevee/alpine-linux-packages/tree/master/rockpi4). Both kernel tracks use board configuration and packaging, without board-specific Linux source changes. Test on microSD first. A clean Alpine 3.25.1 build passed standalone eMMC cold boot on a fresh board. See [hardware results by boot path](HARDWARE.md) for the tested boards, Bluetooth timeouts and failed deep-sleep wake.
+An unofficial **prerelease** for the ROCK Pi 4B+ (RK3399/OP1): Alpine 3.25.1 aarch64, Linux 7.3.9 and U-Boot 2026.07. One image boots from microSD or onboard eMMC. Alpine runs from RAM; changes disappear at reboot unless you [configure persistence](PROVISIONING.md). The optional configuration tools are available offline, not preinstalled.
+
+RC2 passed installation from microSD, standalone eMMC boot and offline persistence checks. On configured eMMC, all 20 warm restarts and 20 cold boots passed. **Six-core endurance is incomplete:** with only a thermal pad, the test stopped at 80 °C. Bluetooth can time out after idle; avoid unattended deep sleep. The pinned kernel misses later stable-branch fixes until updated. Review [release notes](RELEASE-NOTES.md) and [hardware results](HARDWARE.md#rc2-revision-7) before deployment.
 
 [Release builds](RELEASE.md) · [Device tree overlays](OVERLAYS.md) · [Updates and recovery](UPGRADING.md)
 
 ## First boot
 
-For a tools-enabled image, see [diskless provisioning from the CLI](PROVISIONING.md) for installation, configuration, package caching and persistent storage.
-
-1. Build the image below. In the directory containing the image, run `sha256sum -c *.img.gz.sha256`. Write the selected `.img.gz` with an image writer that supports gzip, or decompress it first. Select the **whole microSD card**, not a partition. This destroys its previous contents.
+1. [Verify the download and raw image](QUICKSTART.md#1-download-and-verify), then write the `.img` to a **whole spare microSD card**, not a partition. This destroys its previous contents. For eMMC installation, keep the card pristine: do not resize it or save changes to it.
 2. With power disconnected, insert the card and connect HDMI and a keyboard, or a suitable debug UART. Use normal USB-C power. No USB-A-to-A cable or Rockchip loader is needed for the SD procedure.
 3. Remove untrusted cards before power-on. The supplied eMMC bootloader prefers the SD script without authenticating it. If an older eMMC installation takes precedence, hold **Maskrom** while applying power and release at the first TPL banner.
 4. Log in locally as `root` with no password on a fresh image. Set a password before enabling remote access. Check `cat /etc/apk/repositories` and `cat /sys/block/loop*/loop/backing_file` before provisioning: both should point into `/media/mmcblk1p1` for SD. On eMMC alone expect `/media/mmcblk0p1`.
 
 ## Build
 
-Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulation or personal signing key is required. Until the pinned package revision is published, set `BOARD_REPO` to a clean local checkout as described in [RELEASE.md](RELEASE.md).
+Building is optional. Use x86-64 Linux with Git, Bash, Python 3.9+, GNU tar and Docker. No ARM emulation or personal signing key is required. The wrapper fetches the [pinned board package sources](https://github.com/ssttevee/alpine-linux-packages/tree/42bc7e35fb5c4880318d7ed3994d3f2bd23bf83d/rockpi4) or accepts a [clean local checkout](RELEASE.md) via `BOARD_REPO`. Both kernel tracks use board configuration and packaging without board-specific Linux source changes.
 
 ```bash
 ./build-release.sh --check                 # verify the default release and kernel locks
+./build-release.sh --with-tools --revision 7 3.25.1  # RC2 options, not guaranteed identical bytes
 ./build-release.sh                         # Alpine v3.25.1 tag: linux-lts 7.3.9
 ./build-release.sh 3.24.4                  # Alpine v3.24.4 tag: linux-lts 6.18.60
 ./build-release.sh --kernel current 3.24.4 # optional 7.3.10 with RK3399 HEVC decoding
@@ -90,7 +91,7 @@ To revert, remove `hwclock` from `boot`, add `swclock` to `boot`, then run `lbu 
 
 ## Supervised SD → eMMC provisioning
 
-Use a pristine card written from this builder's **1 GiB** image. Follow the [tools image quick start](QUICKSTART.md) for offline installation, including the explicit factory GPT replacement procedure. Do not add files to the FAT volume. Use the trusted raw `.img.sha256` value, not the compressed image hash.
+Use a pristine card written from the **1 GiB** tools image. Follow the [eMMC installation instructions](QUICKSTART.md#3-optional-install-to-onboard-emmc), including the separate factory GPT procedure if applicable. Do not add files to the FAT volume. Use the trusted raw `.img.sha256` value, not the compressed image hash.
 
 On the ROCK Pi, boot from SD, confirm the eMMC is expendable and idle, retain recovery media, and use stable power. As root, install the utility in RAM and perform a read-only preflight:
 
