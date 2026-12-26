@@ -36,7 +36,7 @@ The endurance runs used that configured eMMC system without SD, with a **thermal
 | Ethernet | One TCP stream for 900 s each way: board TX 931 Mbit/s, RX 873 Mbit/s. No sender retransmissions on TX. On RX the peer reported 108,660 retransmissions across all 15 one-minute intervals. Board RX drops rose from 0 to 16 without CRC or interface error increases. Not a loss-free result; retransmissions do not locate or count lost packets. |
 | Offscreen 1080p | 23 H.264 and 24 HEVC clips alternated for 1,804.03 s of cumulative verified rendering at 24.98–24.99 fps per clip. All 45,120 frames used DMA-BUF; 406,080 RGB samples checked, zero bad frames. Peak CPU/GPU readings 56.1/53.9 °C. Not uninterrupted playback or HDMI output. |
 
-Configuration and persistent mounts verified after the workloads. Long-term idle stability remains unqualified.
+After the workloads, the board remained powered on and idle for 24 hours with Ethernet down and no microSD. The serial monitor received no unexpected bytes. The same boot ID, all 52 package versions, LBU archive and fstab hashes, and four writable ext4 mounts were verified at both ends. This tests awake idle, not suspend or network services.
 
 ## Historical boot evidence
 
